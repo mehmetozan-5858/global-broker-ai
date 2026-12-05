@@ -51,6 +51,16 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
             self.assertEqual(self.request(rows, sectors, countries)[1]['count'], 0)
         self.assertEqual(self.request(rows, all_sectors=True)[1]['count'], 2)
 
+    def test_malformed_snapshot_is_unavailable_while_empty_list_is_valid(self):
+        for rows in (None, {}, "unavailable"):
+            with self.subTest(rows=rows):
+                status, body = self.request(rows, all_sectors=True)
+                self.assertEqual(status, 503)
+                self.assertEqual(body, {"status": "OPPORTUNITY_FEED_UNAVAILABLE"})
+        status, body = self.request([], all_sectors=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["count"], 0)
+
     def test_auth_and_active_plan_are_still_required(self):
         rows = project_public_feed({'opportunities':self.rows()})['opportunities']
         self.assertEqual(self.request(rows, all_sectors=True, token=False)[0], 401)
