@@ -54,6 +54,23 @@ class TedStructuredLotTests(unittest.TestCase):
         self.assertEqual(row['quantity'],'5 C62')
         self.assertEqual(row['estimated_value'],'16000')
 
+    def test_ted_23570_2026_pdf_lot_values_stay_separate(self):
+        # Source values from the official PDF, encoded as a local XML fixture.
+        source = 'https://ted.europa.eu/en/notice/23570-2026/pdfs'
+        printed = lot('LOT-0001', '', '25000000', '2026-01-30')
+        digital = lot('LOT-0002', '', '5000000', '2026-01-30')
+        lots = extract_ted_lots(document(printed.replace('EUR', 'NOK'), digital.replace('EUR', 'NOK')))
+        row = {}
+        apply_ted_lots(row, lots, source)
+        self.assertEqual(row['ted_lot_count'], 2)
+        self.assertNotIn('estimated_value', row)
+        for lot_id, budget in [('LOT-0001', '25000000'), ('LOT-0002', '5000000')]:
+            with self.subTest(lot_id=lot_id):
+                selected = {'selected_lot_id': lot_id}
+                apply_ted_lots(selected, lots, source)
+                self.assertEqual(selected['estimated_value'], budget)
+                self.assertEqual(selected['budget_currency'], 'NOK')
+
     def test_multilot_ambiguity_blocks_core_and_financial_readiness(self):
         from src.data_completion_queue import build
         from src.commercial_feasibility import assess
