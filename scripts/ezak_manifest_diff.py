@@ -6,10 +6,13 @@ Usage: python scripts/ezak_manifest_diff.py previous.json current.json
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 
 def compare(previous, current):
+    if not previous.get("ezak_dbid") or not previous.get("source_index"):
+        raise ValueError("Missing source identity")
     if previous.get("ezak_dbid") != current.get("ezak_dbid") or previous.get("source_index") != current.get("source_index"):
         raise ValueError("Source identity mismatch")
     def indexed(manifest):
@@ -18,6 +21,8 @@ def compare(previous, current):
             raise ValueError("Missing document inventory")
         if any(not isinstance(item, dict) or item.get("error") or not item.get("source_url") or not item.get("sha256") for item in records):
             raise ValueError("Incomplete document inventory")
+        if any(not isinstance(item["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]) for item in records):
+            raise ValueError("Invalid SHA-256 digest")
         urls = [item["source_url"] for item in records]
         if len(set(urls)) != len(urls):
             raise ValueError("Duplicate document source")

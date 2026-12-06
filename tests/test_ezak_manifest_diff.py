@@ -11,7 +11,7 @@ spec.loader.exec_module(mod)
 
 def manifest(items):
     return {"ezak_dbid": 47078, "source_index": "https://zakazky.krajbezkorupce.cz/contract_display_47078.html",
-            "records": [{"source_url": u, "sha256": h} for u, h in items]}
+            "records": [{"source_url": u, "sha256": h * 64} for u, h in items]}
 
 
 class RevisionTests(unittest.TestCase):
@@ -32,6 +32,11 @@ class RevisionTests(unittest.TestCase):
                     manifest([("a", "1"), ("a", "2")])):
             with self.assertRaises(ValueError):
                 mod.compare(manifest([("a", "1")]), bad)
+
+    def test_invalid_digest_is_rejected_even_if_both_manifests_match(self):
+        malformed = manifest([("a", "bad")])
+        with self.assertRaisesRegex(ValueError, "Invalid SHA-256"):
+            mod.compare(malformed, malformed)
 
     def test_source_identity_change_rejected(self):
         other = manifest([("a", "1")])
