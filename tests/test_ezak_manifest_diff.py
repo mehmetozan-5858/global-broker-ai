@@ -10,7 +10,7 @@ spec.loader.exec_module(mod)
 
 
 def manifest(items):
-    return {"ezak_dbid": 47078, "source_index": "https://zakazky.krajbezkorupce.cz/contract_display_47078.html",
+    return {"notice": "702997-2026", "amendment": "746528-2026", "ezak_dbid": 47078, "source_index": "https://zakazky.krajbezkorupce.cz/contract_display_47078.html",
             "records": [{"source_url": u, "sha256": h * 64} for u, h in items]}
 
 
@@ -43,6 +43,13 @@ class RevisionTests(unittest.TestCase):
         current = {**previous, "amendment": "900001-2026"}
         with self.assertRaisesRegex(ValueError, "amendment changed"):
             mod.compare(previous, current)
+
+    def test_missing_or_invalid_revision_identity_rejected(self):
+        for field in ("notice", "amendment"):
+            for value in (None, "", "unknown"):
+                invalid = {**manifest([("a", "1")]), field: value}
+                with self.assertRaisesRegex(ValueError, f"invalid TED {field} identity"):
+                    mod.compare(invalid, invalid)
 
     def test_source_identity_change_rejected(self):
         other = manifest([("a", "1")])

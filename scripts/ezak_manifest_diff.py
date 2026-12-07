@@ -16,7 +16,11 @@ def compare(previous, current):
     if previous.get("ezak_dbid") != current.get("ezak_dbid") or previous.get("source_index") != current.get("source_index"):
         raise ValueError("Source identity mismatch")
     for field in ("notice", "amendment"):
-        if previous.get(field) != current.get(field):
+        for manifest in (previous, current):
+            value = manifest.get(field)
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,8}-[0-9]{4}", value):
+                raise ValueError(f"Missing or invalid TED {field} identity")
+        if previous[field] != current[field]:
             raise ValueError("TED notice or amendment changed")
 
     def indexed(manifest):
