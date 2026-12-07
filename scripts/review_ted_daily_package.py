@@ -1,6 +1,6 @@
 """Review-only official TED daily XML package inspector (local archive, no network).
 
-Official daily package URL pattern: https://ted.europa.eu/packages/notice/daily/YYYYNNNNN
+Official daily package URL pattern: https://ted.europa.eu/packages/daily/YYYYNNNNN
 Download the archive through an authorized runner first. This tool neither
 downloads nor approves notices; it checks archive safety and XML identity.
 """
