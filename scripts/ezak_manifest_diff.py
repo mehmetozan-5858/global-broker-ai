@@ -15,6 +15,10 @@ def compare(previous, current):
         raise ValueError("Missing source identity")
     if previous.get("ezak_dbid") != current.get("ezak_dbid") or previous.get("source_index") != current.get("source_index"):
         raise ValueError("Source identity mismatch")
+    for field in ("notice", "amendment"):
+        if previous.get(field) != current.get(field):
+            raise ValueError("TED notice or amendment changed")
+
     def indexed(manifest):
         records = manifest.get("records")
         if not isinstance(records, list) or not records:

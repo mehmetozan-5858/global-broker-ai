@@ -38,6 +38,12 @@ class RevisionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid SHA-256"):
             mod.compare(malformed, malformed)
 
+    def test_changed_amendment_requires_review_even_when_files_match(self):
+        previous = {**manifest([("a", "1")]), "amendment": "746528-2026"}
+        current = {**previous, "amendment": "900001-2026"}
+        with self.assertRaisesRegex(ValueError, "amendment changed"):
+            mod.compare(previous, current)
+
     def test_source_identity_change_rejected(self):
         other = manifest([("a", "1")])
         other["ezak_dbid"] = 99
