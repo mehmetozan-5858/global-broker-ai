@@ -2,6 +2,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 source = Path(__file__).resolve().parents[1] / "scripts" / "ezak_public_annex_sync.py"
 spec = importlib.util.spec_from_file_location("ezak_public_annex_sync", source)
@@ -46,6 +49,20 @@ class EzakDiscoveryTests(unittest.TestCase):
 
     def test_empty_or_js_only_index_fails_to_discover(self):
         self.assertEqual(mod.discover(b"<html><script>loadDocuments()</script></html>"), [])
+
+    def test_http_failure_is_recorded_without_response_details(self):
+        url = "https://zakazky.krajbezkorupce.cz/docs/annex.xlsx"
+        index = b'<html><a href="/docs/annex.xlsx">Annex</a></html>'
+        failure = HTTPError(url, 503, "upstream response details", None, None)
+        with TemporaryDirectory() as output, patch.object(
+            mod, "get_bounded", side_effect=[(index, "text/html", mod.BASE), failure]
+        ):
+            with self.assertRaisesRegex(ValueError, "Incomplete annex acquisition"):
+                mod.sync(Path(output))
+            manifest = (Path(output) / "manifest.json").read_text()
+        self.assertIn('"http_status": 503', manifest)
+        self.assertIn('"accepted": false', manifest)
+        self.assertNotIn("upstream response details", manifest)
 
     def test_download_limits_are_explicit(self):
         self.assertLessEqual(mod.MAX_INDEX, 2_000_000)
