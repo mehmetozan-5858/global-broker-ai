@@ -108,6 +108,8 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     for key, value in candidates.items():
         if value is not None:
             result[key] = value
+    if row.get("source") == "UK_FIND_A_TENDER" or row.get("source_name") == "UK_FIND_A_TENDER":
+        result["source_attribution"] = "Contains public sector information licensed under the Open Government Licence v3.0."
     detail = _scalar(row.get('public_product_detail') or row.get('product_detail'))
     if detail:
         result['product_detail'] = detail
