@@ -15,7 +15,7 @@ class PilotDossiersTests(unittest.TestCase):
             "supplier_research": {"verified_supplier_count": 1},
             "price_margin_gate": {"price_ready": True},
         }
-        data = build({"opportunities": [weak, strong]})
+        data = build({"opportunities": [weak, strong]}, today=date(2026, 11, 30))
         summary = data["pilot_dossier_summary"]
         self.assertEqual(summary["first_ten"][0]["opportunity_id"], "strong")
         self.assertEqual(summary["fully_evidenced_count"], 1)
@@ -54,7 +54,7 @@ class PilotDossiersTests(unittest.TestCase):
             "country": "NLD",
             "buyer_verified": True,
         }
-        data = build({"opportunities": [row]})
+        data = build({"opportunities": [row]}, today=date(2026, 11, 30))
         self.assertEqual(
             data["pilot_dossier_summary"]["first_ten"][0]["next_step"],
             "extract exact technical specification from procurement documents",
