@@ -108,6 +108,13 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     for key, value in candidates.items():
         if value is not None:
             result[key] = value
+    source = row.get("source") or row.get("source_name")
+    if source == "CANADABUYS":
+        result["source_attribution"] = "Contains information licensed under the Open Government Licence – Canada."
+    elif source == "AUSTENDER":
+        result["source_attribution"] = "Contains AusTender data, Department of Finance, licensed under CC BY 3.0 AU."
+    elif source == "UK_FIND_A_TENDER":
+        result["source_attribution"] = "Contains public sector information licensed under the Open Government Licence v3.0."
     detail = _scalar(row.get('public_product_detail') or row.get('product_detail'))
     if detail:
         result['product_detail'] = detail
