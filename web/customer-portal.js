@@ -74,6 +74,33 @@ async function requestIntroduction(o,button,box){
   }catch(e){box.textContent='Bağlantı hatası nedeniyle tanıştırma talebi gönderilemedi.';button.disabled=false;button.textContent='Tanıştırma talebi gönder (1 kredi)'}
 }
 
+function tradeRequestLink(mode, label, reference){
+  var link=document.createElement('a');
+  var params=new URLSearchParams({request:mode});
+  if(reference)params.set('reference',reference);
+  link.href='/contact?'+params.toString();
+  link.target='_top';
+  link.textContent=label;
+  return link;
+}
+
+function addTradeControls(panel, render){
+  var controls=document.createElement('div');
+  controls.className='cp-filters cp-trade-controls';
+  var label=document.createElement('label');
+  label.textContent='Ticaret amacınız';
+  var direction=document.createElement('select');
+  option(direction,'sell','Satmak istiyorum');
+  option(direction,'buy','Almak istiyorum');
+  label.appendChild(direction);
+  controls.appendChild(label);
+  controls.appendChild(tradeRequestLink('sell','Satış teklifi ilet'));
+  controls.appendChild(tradeRequestLink('brokerage','Aracılık talep et'));
+  panel.insertBefore(controls,panel.querySelector('.cp-help'));
+  direction.addEventListener('change',render);
+  return direction;
+}
+
 function mount(rows){
   rows=(rows||[]).filter(isGoods).filter(allowedByPlan);
   var cards=document.getElementById('cards');if(!cards)return;
@@ -81,11 +108,29 @@ function mount(rows){
   var e=entitlement(),p=preferences(),policy=pricing();
   var selectedNames=(p.selected_sectors||[]).map(function(id){return policy&&policy.sectorClusters&&policy.sectorClusters[id]?policy.sectorClusters[id].name:id}).join(', ');
   var panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel';
-  panel.innerHTML='<div class="cp-head"><div><small>MÜŞTERİ FIRSAT PORTALI · '+String(e.plan_id||'free').toUpperCase()+'</small><h2>Sektörünüze uygun doğrulanabilir ticaret fırsatları</h2><p>'+(selectedNames?'Aktif sektörler: '+selectedNames+'. ':'Henüz sektör seçmediniz. Hesabım ekranından sektör kümenizi seçin. ')+'Bu ekranda yalnız müşteri için güvenli alanlar gösterilir. Alıcı kimliği ve iletişim bilgileri Tanıştırma Kredisi sonrasında kontrollü doğrulama süreciyle paylaşılır.</p></div><div class="cp-count" id="cpCount">0 fırsat</div></div><div class="cp-access"><span>Kalan Tanıştırma Kredisi: <b id="cpCredits">'+String(e.contact_credits_remaining==null?'Sınırsız':e.contact_credits_remaining)+'</b></span><a href="/account">Sektör / paket ayarları →</a></div><div class="cp-help"><b>Nasıl kullanılır?</b> Ürün ve ülke filtrelerini daraltın, karttaki kaynak kapsamını kontrol edin ve uygun fırsatta “Tanıştırma talebi gönder” düğmesini kullanın. Eksik alanlar tahmin edilmez; “belirtilmemiş” olarak gösterilir.</div><div class="cp-filters"><label>Ürün ara<input id="cpQuery" type="search" placeholder="Örn. pompa, mobilya, laboratuvar..." autocomplete="off"></label><label>Ülke<select id="cpCountry"><option value="">Tüm seçili ülkeler</option></select></label><label>Kaynak kapsamı<select id="cpQuality"><option value="0">Tümü</option><option value="2">En az 2 alan</option><option value="4">En az 4 alan</option><option value="6">6 alan</option></select></label></div><div id="cpResults" class="cp-results"></div>';
+  panel.innerHTML='<div class="cp-head"><div><small>MÜŞTERİ FIRSAT PORTALI · '+String(e.plan_id||'free').toUpperCase()+'</small><h2>Sektörünüze uygun doğrulanabilir ticaret fırsatları</h2><p>'+(selectedNames?'Aktif sektörler: '+selectedNames+'. ':'Henüz sektör seçmediniz. Hesabım ekranından sektör kümenizi seçin. ')+'Bu ekranda yalnız müşteri için güvenli alanlar gösterilir. Alıcı kimliği ve iletişim bilgileri Tanıştırma Kredisi sonrasında kontrollü doğrulama süreciyle paylaşılır.</p></div><div class="cp-count" id="cpCount">0 fırsat</div></div><div class="cp-access"><span>Kalan Tanıştırma Kredisi: <b id="cpCredits">'+String(e.contact_credits_remaining==null?'Sınırsız':e.contact_credits_remaining)+'</b></span><a href="/account">Sektör / paket ayarları →</a><a href="/pricing" target="_top">Abonelik paketleri →</a></div><div class="cp-help"><b>Nasıl kullanılır?</b> Ürün ve ülke filtrelerini daraltın, karttaki kaynak kapsamını kontrol edin ve uygun fırsatta “Tanıştırma talebi gönder” düğmesini kullanın. Eksik alanlar tahmin edilmez; “belirtilmemiş” olarak gösterilir.</div><div class="cp-filters"><label>Ürün ara<input id="cpQuery" type="search" placeholder="Örn. pompa, mobilya, laboratuvar..." autocomplete="off"></label><label>Ülke<select id="cpCountry"><option value="">Paket kapsamındaki tüm ülkeler</option></select></label><label>Kaynak kapsamı<select id="cpQuality"><option value="0">Tümü</option><option value="2">En az 2 alan</option><option value="4">En az 4 alan</option><option value="6">6 alan</option></select></label></div><div id="cpResults" class="cp-results"></div>';
   cards.parentNode.insertBefore(panel,cards);
   var countrySel=document.getElementById('cpCountry'),qualitySel=document.getElementById('cpQuality'),query=document.getElementById('cpQuery'),results=document.getElementById('cpResults'),count=document.getElementById('cpCount');
+  var direction=addTradeControls(panel,render);
+  var filters=query.closest('.cp-filters'),help=panel.querySelector('.cp-help');
   unique(rows,country).filter(function(v){return v.indexOf('henüz netleşmedi')<0}).forEach(function(v){option(countrySel,v)});
   function render(){
+    var buying=direction.value==='buy',tradeLink=panel.querySelector('.cp-trade-controls a');
+    var destination=tradeRequestLink(direction.value,buying?'Alım talebi oluştur':'Satış teklifi ilet');
+    tradeLink.href=destination.href;tradeLink.textContent=destination.textContent;
+    filters.hidden=buying;help.hidden=buying;
+    if(buying){
+      count.textContent='Alım talebi';
+      results.textContent='';
+      var intake=document.createElement('div');
+      intake.className='cp-empty';
+      var description=document.createElement('p');
+      description.textContent='Ürünü, miktarı ve hedef pazarı belirtin. Ekibimiz tedarikçi araştırması için talebinizi inceleyecek. Satış ilanı araması henüz kullanıma açık değil.';
+      intake.appendChild(description);
+      intake.appendChild(destination);
+      results.appendChild(intake);
+      return;
+    }
     var q=query.value.trim().toLocaleLowerCase('tr'),c=countrySel.value,minCoverage=Number(qualitySel.value||0);
     var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)).toLocaleLowerCase('tr');return (!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
     count.textContent=filtered.length+' fırsat';results.textContent='';
@@ -100,13 +145,16 @@ function mount(rows){
       if(o.notice_context&&o.notice_context.research_only===true){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=o.notice_context.label_tr}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
       else if(credits===0){button.textContent='Paket yükselt';button.onclick=function(){window.top.location.href='/pricing'}}
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
+      if(o.opportunity_id&&!(o.notice_context&&o.notice_context.research_only===true)){
+        foot.appendChild(tradeRequestLink('brokerage','Aracılık talep et',o.opportunity_id));
+      }
       foot.appendChild(button);card.appendChild(foot);card.appendChild(status);results.appendChild(card);
     });
   }
   [query,countrySel,qualitySel].forEach(function(el){el.addEventListener(el===query?'input':'change',render)});render();
 }
 
-function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
+function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel [hidden]{display:none!important}.cp-trade-controls a,.cp-empty a,.cp-foot a{color:#8bc8ff}.cp-foot{flex-wrap:wrap}.cp-trade-controls{align-items:end}.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
 
 function loadState(kind){
   var cards=document.getElementById('cards');if(!cards)return;cards.hidden=true;
