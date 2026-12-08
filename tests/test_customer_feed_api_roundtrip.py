@@ -52,7 +52,7 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertEqual(self.request(rows, all_sectors=True)[1]['count'], 2)
 
     def test_malformed_snapshot_is_unavailable_while_empty_list_is_valid(self):
-        for rows in (None, {}, "unavailable"):
+        for rows in (None, {}, "unavailable", [None], [{}], self.rows() + ["unavailable"]):
             with self.subTest(rows=rows):
                 status, body = self.request(rows, all_sectors=True)
                 self.assertEqual(status, 503)

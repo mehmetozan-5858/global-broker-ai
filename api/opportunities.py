@@ -141,7 +141,7 @@ class handler(BaseHTTPRequestHandler):
             return
 
         rows = data.get("opportunities") if isinstance(data, dict) else None
-        if not isinstance(rows, list):
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not row for row in rows):
             self._json(503, {"status": "OPPORTUNITY_FEED_UNAVAILABLE"})
             return
 
@@ -150,8 +150,6 @@ class handler(BaseHTTPRequestHandler):
         all_sectors = bool(ent.get("all_sectors"))
         result = []
         for row in rows:
-            if not isinstance(row, dict):
-                continue
             review = row.get("export_goods_review")
             goods_status = review.get("status") if isinstance(review, dict) and "status" in review else row.get("goods_status")
             if goods_status != "goods_candidate":
