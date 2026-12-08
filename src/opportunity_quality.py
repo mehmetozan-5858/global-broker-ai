@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from urllib.parse import urlparse
 
-OFFICIAL_SOURCES = {"TED", "WORLD_BANK", "SAM_GOV", "CANADABUYS", "AUSTENDER", "UNGM", "UNDP"}
+OFFICIAL_SOURCES = {"TED", "WORLD_BANK", "SAM_GOV", "CANADABUYS", "AUSTENDER", "UK_FIND_A_TENDER", "UNGM", "UNDP"}
 
 def parse_deadline(raw):
     if isinstance(raw, (list, tuple)):

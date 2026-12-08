@@ -197,7 +197,7 @@ jobs:
           for index,row in enumerate(data.get('opportunities') or []):
               if isinstance(row,dict):
                   approved=project_public_opportunity(row)
-                  if row.get('source') in {'CANADABUYS','AUSTENDER'}:
+                  if row.get('source') in {'CANADABUYS','AUSTENDER','UK_FIND_A_TENDER'}:
                       data['opportunities'][index]=approved
                       continue
                   row['public_source_terms']={'kind':'notice_estimate',**{k:approved[k] for k in ('estimated_budget','budget_currency') if k in approved}}

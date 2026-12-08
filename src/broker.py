@@ -11,6 +11,7 @@ else:
     from exportable_goods import classify as classify_exportable_goods
 from src.ted_search_fields import apply_search_fields
 from src.regional_tender_feeds import MAX_TRACKED_PER_SOURCE, scan as scan_regional_sources
+from src.find_a_tender import scan as scan_find_a_tender
 from datetime import date, timedelta
 from urllib.error import HTTPError
 
@@ -324,6 +325,7 @@ def public_market_feeds():
       {"region":"Orta Doğu","country":"United Arab Emirates","name":"UAE Federal Digital Procurement","url":"https://mof.gov.ae/en/public-finance/government-procurement/digital-procurement-platform/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"China Government Procurement","url":"https://www.ccgp.gov.cn/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"National Public Resources Trading Platform","url":"https://www.ggzy.gov.cn/","mode":"official_portal","scale":"large_priority"},
+      {"region":"Avrupa","country":"United Kingdom","name":"UK Find a Tender","url":"https://www.find-tender.service.gov.uk/","mode":"official_portal","scale":"large_priority"},
       {"region":"ABD / Kuzey Amerika","country":"United States","name":"SAM.gov Contract Opportunities","url":"https://sam.gov/opportunities","mode":"official_portal","scale":"large_priority"},
       {"region":"ABD / Kuzey Amerika","country":"Canada","name":"CanadaBuys","url":"https://canadabuys.canada.ca/","mode":"scheduled_open_data","scale":"large_priority"},
       {"region":"Asya-Pasifik","country":"India","name":"India CPPP","url":"https://eprocure.gov.in/eprocure/app","mode":"official_portal","scale":"large_priority"},
@@ -464,7 +466,10 @@ def main():
     out=goods_out
 
     regional_status = {}
-    for source, (rows, status) in scan_regional_sources().items():
+    regional_sources = scan_regional_sources()
+    uk_rows, uk_status = scan_find_a_tender()
+    regional_sources["UK_FIND_A_TENDER"] = (uk_rows, uk_status["status"])
+    for source, (rows, status) in regional_sources.items():
         candidates = []
         for item in rows:
             if not is_tradeable_goods(item):
