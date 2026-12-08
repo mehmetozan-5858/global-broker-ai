@@ -13,7 +13,7 @@ class ScanRuntimeGuardrailTests(unittest.TestCase):
 
     def test_core_broker_does_not_block_on_per_notice_translation(self):
         self.assertIn("b.auto_translate_tr=lambda text:\"\"",WORKFLOW)
-        self.assertIn("scan_step broker 180",WORKFLOW)
+        self.assertIn("scan_step broker 270",WORKFLOW)
         self.assertNotIn('scan_step broker 360 python src/broker.py',WORKFLOW)
 
     def test_atomic_feed_and_diagnostics(self):

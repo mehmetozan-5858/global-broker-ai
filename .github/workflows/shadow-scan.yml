@@ -73,7 +73,7 @@ jobs:
             fi
             echo "::endgroup::" >&2
           }
-          scan_step broker 180 python -c 'import src.broker as b; b.auto_translate_tr=lambda text:""; b.main()' > "$NEXT"
+          scan_step broker 270 python -c 'import src.broker as b; b.auto_translate_tr=lambda text:""; b.main()' > "$NEXT"
           test -s "$NEXT"
           scan_step china_feed 300 python -m src.china_feed "$NEXT"
           scan_step china_ggzy_feed 300 python -m src.china_ggzy_feed "$NEXT"
@@ -194,9 +194,12 @@ jobs:
           dst=Path('data/latest-opportunities.json')
           data=json.loads(src.read_text(encoding='utf-8'))
           from src.public_opportunity_projection import project_public_opportunity
-          for row in data.get('opportunities') or []:
+          for index,row in enumerate(data.get('opportunities') or []):
               if isinstance(row,dict):
                   approved=project_public_opportunity(row)
+                  if row.get('source') in {'CANADABUYS','AUSTENDER'}:
+                      data['opportunities'][index]=approved
+                      continue
                   row['public_source_terms']={'kind':'notice_estimate',**{k:approved[k] for k in ('estimated_budget','budget_currency') if k in approved}}
           blocked_exact={
               'email','e-mail','phone','telephone','mobile','contact','buyer','contact_email','contact_phone','buyer_email','buyer_phone','supplier_email','supplier_phone',
