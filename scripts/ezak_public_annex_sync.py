@@ -8,12 +8,15 @@ import argparse
 import hashlib
 from html.parser import HTMLParser
 from http.client import IncompleteRead
+from io import BytesIO
 import json
 import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+from zipfile import BadZipFile, ZipFile
 
 BASE = "https://zakazky.krajbezkorupce.cz/contract_display_47078.html"
 HOST = "zakazky.krajbezkorupce.cz"
@@ -107,6 +110,9 @@ def sync(output):
             if data.startswith(b"%PDF-"):
                 kind = "pdf"
             elif data.startswith(bytes.fromhex("504b0304")):
+                with ZipFile(BytesIO(data)) as archive:
+                    if "[Content_Types].xml" not in archive.namelist():
+                        raise ValueError("ZIP is missing its Office content types")
                 kind = "zip-based-office"
             elif data.startswith(bytes.fromhex("d0cf11e0")):
                 kind = "legacy-office"
@@ -118,7 +124,7 @@ def sync(output):
             (output / filename).write_bytes(data)
             records.append({"source_url": final, "sha256": digest, "bytes": len(data), "kind": kind, "file": filename,
                             "matches_prior_xlsx_sha256": digest == EXPECTED_XLSX, "accepted": False})
-        except (HTTPError, URLError, ValueError, TimeoutError, IncompleteRead) as exc:
+        except (HTTPError, URLError, ValueError, TimeoutError, IncompleteRead, BadZipFile) as exc:
             error_record = {"source_url": url, "error": type(exc).__name__, "accepted": False}
             # Fixed diagnostic classes only; no exception messages or document bodies.
             if isinstance(exc, HTTPError):
@@ -148,5 +154,5 @@ if __name__ == "__main__":
     try:
         result = sync(args.output)
         print(json.dumps({"files_observed": len(result["records"]), "commercial_approval": False}))
-    except (ValueError, HTTPError, URLError, OSError, TimeoutError, IncompleteRead) as exc:
+    except (ValueError, HTTPError, URLError, OSError, TimeoutError, IncompleteRead, BadZipFile) as exc:
         parser.exit(2, f"Public annex sync blocked: {type(exc).__name__}: {exc}\\n")

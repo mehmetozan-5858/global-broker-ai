@@ -5,6 +5,16 @@ from src import ted_xml_enricher, ted_xml_parser
 
 
 class TedXmlFeedTests(unittest.TestCase):
+    def test_summary_counts_only_valid_numeric_parse_counts(self):
+        payload = {"opportunities": [
+            {"document_extraction": value}
+            for value in ([1], {"parsed_count": "invalid"}, {"parsed_count": True},
+                          {"parsed_count": 0}, {"parsed_count": 2})
+        ]}
+        summary = ted_xml_enricher.enrich_payload(payload)["document_extraction"]
+        self.assertEqual(summary["parsed_opportunities"], 1)
+        self.assertEqual(summary["ted_xml_attempted"], 0)
+
     def test_xml_parser_extracts_text_and_attachment(self):
         xml = b"""<?xml version='1.0' encoding='UTF-8'?>
         <Notice xmlns='urn:test'>

@@ -439,7 +439,9 @@ def enrich_payload(payload: dict[str, Any], *, bulk_enabled: bool = False) -> di
             1
             for item in opportunities
             if isinstance(item, dict)
-            and int(((item.get("document_extraction") or {}).get("parsed_count") or 0)) > 0
+            and isinstance(extraction := item.get("document_extraction"), dict)
+            and type(count := extraction.get("parsed_count")) is int
+            and count > 0
         ),
     })
     payload["document_extraction"] = summary

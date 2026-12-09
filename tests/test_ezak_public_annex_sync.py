@@ -76,6 +76,18 @@ class EzakDiscoveryTests(unittest.TestCase):
             with self.assertRaises(mod.IncompleteRead):
                 mod.get_bounded(mod.BASE, 1000)
 
+    def test_truncated_office_archive_is_not_saved(self):
+        url = "https://zakazky.krajbezkorupce.cz/docs/annex.xlsx"
+        index = b'<html><a href="/docs/annex.xlsx">Annex</a></html>'
+        with TemporaryDirectory() as output, patch.object(
+            mod, "get_bounded", side_effect=[(index, "text/html", mod.BASE),
+                                            (bytes.fromhex("504b0304"), "application/octet-stream", url)]
+        ):
+            with self.assertRaisesRegex(ValueError, "Incomplete annex acquisition"):
+                mod.sync(Path(output))
+            self.assertIn('"error": "BadZipFile"', (Path(output) / "manifest.json").read_text())
+            self.assertEqual(list(Path(output).glob("annex-*")), [])
+
     def test_download_limits_are_explicit(self):
         self.assertLessEqual(mod.MAX_INDEX, 2_000_000)
         self.assertLessEqual(mod.MAX_FILE, 12_000_000)
