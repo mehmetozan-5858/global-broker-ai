@@ -7,6 +7,7 @@ Usage: python scripts/ezak_public_annex_sync.py --output /private/ted-47078
 import argparse
 import hashlib
 from html.parser import HTMLParser
+from http.client import IncompleteRead
 import json
 import re
 from pathlib import Path
@@ -62,6 +63,9 @@ def get_bounded(url, limit):
         data = response.read(limit + 1)
         if len(data) > limit:
             raise ValueError("Source exceeds configured byte limit")
+        declared_size = response.headers.get("Content-Length", "")
+        if declared_size.isdecimal() and int(declared_size) != len(data):
+            raise IncompleteRead(data)
         return data, response.headers.get("Content-Type", "").lower(), response.url
 
 
@@ -114,7 +118,7 @@ def sync(output):
             (output / filename).write_bytes(data)
             records.append({"source_url": final, "sha256": digest, "bytes": len(data), "kind": kind, "file": filename,
                             "matches_prior_xlsx_sha256": digest == EXPECTED_XLSX, "accepted": False})
-        except (HTTPError, URLError, ValueError, TimeoutError) as exc:
+        except (HTTPError, URLError, ValueError, TimeoutError, IncompleteRead) as exc:
             error_record = {"source_url": url, "error": type(exc).__name__, "accepted": False}
             # Fixed diagnostic classes only; no exception messages or document bodies.
             if isinstance(exc, HTTPError):
@@ -144,5 +148,5 @@ if __name__ == "__main__":
     try:
         result = sync(args.output)
         print(json.dumps({"files_observed": len(result["records"]), "commercial_approval": False}))
-    except (ValueError, HTTPError, URLError, OSError, TimeoutError) as exc:
+    except (ValueError, HTTPError, URLError, OSError, TimeoutError, IncompleteRead) as exc:
         parser.exit(2, f"Public annex sync blocked: {type(exc).__name__}: {exc}\\n")

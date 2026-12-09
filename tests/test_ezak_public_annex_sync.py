@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 source = Path(__file__).resolve().parents[1] / "scripts" / "ezak_public_annex_sync.py"
@@ -63,6 +63,18 @@ class EzakDiscoveryTests(unittest.TestCase):
         self.assertIn('"http_status": 503', manifest)
         self.assertIn('"accepted": false', manifest)
         self.assertNotIn("upstream response details", manifest)
+
+    def test_bounded_download_rejects_truncated_pdf(self):
+        response = MagicMock()
+        response.url = mod.BASE
+        response.status = 200
+        response.headers = {"Content-Length": "100"}
+        response.read.return_value = b"%PDF-1.7"
+        opener = MagicMock()
+        opener.open.return_value.__enter__.return_value = response
+        with patch.object(mod, "build_opener", return_value=opener):
+            with self.assertRaises(mod.IncompleteRead):
+                mod.get_bounded(mod.BASE, 1000)
 
     def test_download_limits_are_explicit(self):
         self.assertLessEqual(mod.MAX_INDEX, 2_000_000)
