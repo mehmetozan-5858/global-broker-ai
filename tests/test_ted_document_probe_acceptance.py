@@ -40,5 +40,19 @@ class DocumentProbeAcceptanceTests(unittest.TestCase):
              patch('builtins.print'):
             with self.assertRaises(SystemExit):main()
 
+    def test_diagnostics_cover_both_sample_notices_without_passing_gate(self):
+        summary = {'acceptance_passed': False, 'sample_publications': ['123-2026', '124-2026']}
+        with patch.dict('os.environ', {'TED_RESPONSE_DIAGNOSTICS': '1'}), \
+             patch('src.ted_document_probe.ted_search', return_value={'notices': []}), \
+             patch('src.ted_document_probe.probe_rows', return_value=summary), \
+             patch('src.ted_response_probe.inspect_official_response', return_value={}) as inspect, \
+             patch('builtins.print'):
+            with self.assertRaises(SystemExit):
+                main()
+        self.assertEqual([call.args for call in inspect.call_args_list], [
+            (publication, fmt) for publication in summary['sample_publications']
+            for fmt in ('xml', 'html', 'pdf')
+        ])
+
     def test_no_candidates_is_not_success(self):
         with self.assertRaises(RuntimeError):probe_rows([])

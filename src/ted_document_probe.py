@@ -60,8 +60,11 @@ def main():
     print('TED_DOCUMENT_SOURCE_PROBE',json.dumps(summary,sort_keys=True),flush=True)
     if summary['acceptance_passed'] is not True and os.environ.get('TED_RESPONSE_DIAGNOSTICS')=='1':
         from src.ted_response_probe import inspect_official_response
-        publication=next((p for p in summary.get('sample_publications',[]) if isinstance(p,str) and re.fullmatch(r'[0-9]{1,8}-[0-9]{4}',p)),None)
-        if publication:
+        publications = list(dict.fromkeys(
+            p for p in summary.get('sample_publications', [])
+            if isinstance(p, str) and re.fullmatch(r'[0-9]{1,8}-[0-9]{4}', p)
+        ))
+        for publication in publications[:2]:
             for fmt in ('xml','html','pdf'):
                 print('TED_OFFICIAL_RESPONSE',json.dumps(inspect_official_response(publication,fmt),sort_keys=True),flush=True)
     if summary['acceptance_passed'] is not True:
