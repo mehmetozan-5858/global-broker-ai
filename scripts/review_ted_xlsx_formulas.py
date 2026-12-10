@@ -6,6 +6,8 @@ Only aggregate counts are printed; never upload private annex contents to GitHub
 import argparse
 import hashlib
 import json
+from contextlib import ExitStack
+from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -16,7 +18,7 @@ MAX_UNCOMPRESSED = 25_000_000
 MAX_ENTRIES = 300
 
 
-def validate_archive(path: Path):
+def validate_archive(path):
     """Reject macros, external links, oversized expansion and suspicious ZIP entries."""
     with ZipFile(path) as archive:
         members = archive.infolist()
@@ -39,15 +41,21 @@ def validate_archive(path: Path):
 def inspect(path: Path):
     if not path.is_file() or path.stat().st_size > MAX_BYTES:
         raise ValueError("Missing or oversized workbook")
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as workbook:
+        content = workbook.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("Missing or oversized workbook")
+    digest = hashlib.sha256(content).hexdigest()
     if digest != EXPECTED_SHA256:
         raise ValueError("Workbook SHA-256 mismatch: not the reviewed source")
-    validate_archive(path)
+    validate_archive(BytesIO(content))
     from openpyxl import load_workbook
 
-    formulas = load_workbook(path, read_only=True, data_only=False, keep_links=False)
-    cached = load_workbook(path, read_only=True, data_only=True, keep_links=False)
-    try:
+    with ExitStack() as resources:
+        formulas = load_workbook(BytesIO(content), read_only=True, data_only=False, keep_links=False)
+        resources.callback(formulas.close)
+        cached = load_workbook(BytesIO(content), read_only=True, data_only=True, keep_links=False)
+        resources.callback(cached.close)
         count = 0
         cached_count = 0
         for sheet in formulas:
@@ -63,9 +71,6 @@ def inspect(path: Path):
         return {"sha256_match": True, "formula_count": count,
                 "cached_result_count": cached_count,
                 "formulas_evaluated": False, "technical_approval": False}
-    finally:
-        formulas.close()
-        cached.close()
 
 
 if __name__ == "__main__":
