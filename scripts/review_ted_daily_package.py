@@ -17,7 +17,8 @@ from xml.etree import ElementTree
 MAX_ARCHIVE_BYTES = 80_000_000
 MAX_XML_BYTES = 5_000_000
 MAX_MEMBERS = 5000
-MAX_EXPANDED_BYTES = 180_000_000
+# OJ S 209/2026 contains 200,962,755 declared uncompressed bytes.
+MAX_EXPANDED_BYTES = 220_000_000
 
 
 def inspect(archive_path, publication):
@@ -57,7 +58,8 @@ def inspect(archive_path, publication):
         identity_tags = {"NoticePublicationID", "PublicationNumber", "PublicationNumberID"}
         identity_values = [str(node.text or "").strip() for node in root.iter()
                            if isinstance(node.tag, str) and node.tag.rsplit("}", 1)[-1] in identity_tags]
-        if publication not in identity_values:
+        expected_ids = {publication, f"{int(number):08d}-{year}", f"{int(number):06d}-{year}"}
+        if expected_ids.isdisjoint(identity_values):
             raise ValueError("notice identity absent from structured XML fields")
         return hashlib.sha256(data).hexdigest()
 
@@ -74,11 +76,10 @@ def inspect(archive_path, publication):
                     with z.open(member) as f:
                         matches.append(validate_xml(f.read(MAX_XML_BYTES + 1)))
     elif tarfile.is_tarfile(archive_path):
-        with tarfile.open(archive_path, "r:*") as tar:
-            members = tar.getmembers()
-            if len(members) > MAX_MEMBERS:
-                raise ValueError("too many archive members")
-            for member in members:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r|*") as tar:
+            for index, member in enumerate(tar, 1):
+                if index > MAX_MEMBERS:
+                    raise ValueError("too many archive members")
                 if member.isdir():
                     continue
                 if not member.isfile():

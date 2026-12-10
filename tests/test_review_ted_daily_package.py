@@ -48,7 +48,7 @@ class DailyPackageTests(unittest.TestCase):
             path = Path(tmp) / "daily.zip"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("00718662_2026.xml",
-                    '<Notice xmlns="urn:example"><NoticePublicationID>718662-2026</NoticePublicationID></Notice>')
+                    '<Notice xmlns="urn:example"><NoticePublicationID>00718662-2026</NoticePublicationID></Notice>')
             self.assertTrue(mod.inspect(path, "718662-2026")["notice_identity_verified"])
 
     def test_archive_over_limit_rejected_before_parsing(self):
