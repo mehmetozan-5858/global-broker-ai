@@ -400,16 +400,15 @@ def enrich_payload(payload: dict[str, Any], *, bulk_enabled: bool = False) -> di
         attempts = extraction.get("attempts") if isinstance(extraction, dict) else []
         if not isinstance(attempts, list):
             attempts = []
+        failed = [entry for entry in attempts if isinstance(entry, dict)
+                  and entry.get("status") == "failed"
+                  and entry.get("source") in failure_stages]
         if not success:
-            failed = [entry for entry in attempts if isinstance(entry, dict)
-                      and entry.get("status") == "failed"
-                      and entry.get("source") in {"ted_xml", "ted_html_download", "ted_pdf_download"}]
             category = _failure_category(failed[-1]) if failed else "unknown"
             failure_counts[category] += 1
-            # Preserve all attempted formats: a PDF fallback failure must not
-            # hide the XML or HTML error that preceded it.
-            for entry in failed:
-                failure_stages[entry["source"]][_failure_category(entry)] += 1
+        # A successful fallback still provides evidence about earlier formats.
+        for entry in failed:
+            failure_stages[entry["source"]][_failure_category(entry)] += 1
         if success:
             parsed += int(bool((item.get("document_extraction") or {}).get("ted_xml_parsed")))
             html_parsed += int(bool((item.get("document_extraction") or {}).get("ted_html_parsed")))
@@ -474,6 +473,8 @@ def main() -> None:
         "TED_XML_SUMMARY "
         f"attempted={summary.get('ted_xml_attempted', 0)} "
         f"parsed={summary.get('ted_xml_parsed', 0)} "
+        f"html_parsed={summary.get('ted_html_parsed', 0)} "
+        f"pdf_parsed={summary.get('ted_pdf_parsed', 0)} "
         f"structured_contacts={summary.get('ted_structured_contacts', 0)} "
         f"failed={summary.get('ted_document_failed_notices', 0)} "
         f"reasons={json.dumps(summary.get('ted_document_failures', {}), sort_keys=True)} "
