@@ -7,6 +7,9 @@ publication number is a different identifier. This tool does not infer the issue
 import argparse
 import json
 import re
+import tarfile
+import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 
 from fetch_ted_daily_package import fetch
@@ -26,7 +29,10 @@ def run(year, issue, publication, output_dir):
     if archive.exists():
         raise FileExistsError("daily archive already exists; choose a fresh output directory")
     acquisition = fetch(year, issue, archive)
-    evidence = inspect(archive, publication)
+    try:
+        evidence = inspect(archive, publication)
+    except (ElementTree.ParseError, tarfile.TarError, zipfile.BadZipFile, EOFError) as exc:
+        raise ValueError(f"official archive inspection failed for {publication}: {exc}") from exc
     if evidence.get("publication_number") != publication or not evidence.get("notice_identity_verified") or not evidence.get("xml_parsed"):
         raise ValueError("notice identity or XML parse evidence missing")
     if evidence["package_sha256"] != acquisition["sha256"]:

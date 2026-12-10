@@ -27,6 +27,16 @@ class DailyEndToEndTests(unittest.TestCase):
                 self.assertFalse(result["source_completeness_verified"])
                 self.assertTrue((Path(tmp) / "review-evidence.json").exists())
 
+    def test_invalid_archive_reports_inspection_failure_without_saving_evidence(self):
+        for error in (mod.ElementTree.ParseError("invalid XML"), mod.tarfile.ReadError("invalid tar"),
+                      mod.zipfile.BadZipFile("invalid ZIP"), EOFError("truncated archive")):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as tmp, patch.object(
+                mod, "fetch", return_value={"sha256": "a" * 64}
+            ), patch.object(mod, "inspect", side_effect=error):
+                with self.assertRaisesRegex(ValueError, "inspection failed for 718662-2026"):
+                    mod.run(2026, 216, "718662-2026", Path(tmp))
+                self.assertFalse((Path(tmp) / "review-evidence.json").exists())
+
     def test_mismatched_archive_hash_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(mod, "fetch", return_value={"sha256": "a" * 64}), patch.object(
