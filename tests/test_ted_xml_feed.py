@@ -5,6 +5,16 @@ from src import ted_xml_enricher, ted_xml_parser
 
 
 class TedXmlFeedTests(unittest.TestCase):
+    def test_summary_counts_only_valid_numeric_parse_counts(self):
+        payload = {"opportunities": [
+            {"document_extraction": value}
+            for value in ([1], {"parsed_count": "invalid"}, {"parsed_count": True},
+                          {"parsed_count": 0}, {"parsed_count": 2})
+        ]}
+        summary = ted_xml_enricher.enrich_payload(payload)["document_extraction"]
+        self.assertEqual(summary["parsed_opportunities"], 1)
+        self.assertEqual(summary["ted_xml_attempted"], 0)
+
     def test_xml_parser_extracts_text_and_attachment(self):
         xml = b"""<?xml version='1.0' encoding='UTF-8'?>
         <Notice xmlns='urn:test'>
@@ -42,7 +52,7 @@ class TedXmlFeedTests(unittest.TestCase):
         self.assertEqual(item["document_extraction"]["parsed_count"], 1)
 
     def test_short_or_invalid_xml_does_not_open_gate(self):
-        item = {"source": "TED", "source_url": "https://ted.europa.eu/en/notice/1/xml"}
+        item = {"source": "TED", "source_url": "https://ted.europa.eu/en/notice/681487-2026/xml"}
         with patch.object(
             ted_xml_enricher.document_parser,
             "_download",

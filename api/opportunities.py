@@ -136,7 +136,12 @@ class handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            self._json(503, {"status": "OPPORTUNITY_FEED_UNAVAILABLE"})
+            return
+
+        rows = data.get("opportunities") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not row for row in rows):
             self._json(503, {"status": "OPPORTUNITY_FEED_UNAVAILABLE"})
             return
 
@@ -144,9 +149,7 @@ class handler(BaseHTTPRequestHandler):
         selected_countries = set(x.upper() for x in (pref.get("selected_countries") or []) if isinstance(x, str))
         all_sectors = bool(ent.get("all_sectors"))
         result = []
-        for row in data.get("opportunities") or []:
-            if not isinstance(row, dict):
-                continue
+        for row in rows:
             review = row.get("export_goods_review")
             goods_status = review.get("status") if isinstance(review, dict) and "status" in review else row.get("goods_status")
             if goods_status != "goods_candidate":
