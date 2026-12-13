@@ -2,6 +2,9 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),row={id:'fixture-opportunity',title_tr:'Test Elektrik Alımı',product_name:'Elektrik malzemesi',country_name:'Mozambique','buyer-country':'Mozambique',market_region:'Afrika',source:'WORLD_BANK'};
+const otherMarkets=['Avrupa','Orta Doğu','Çin / Doğu Asya','ABD / Kuzey Amerika','Asya-Pasifik','Diğer'];
+const otherRows=otherMarkets.map((region,i)=>({title_tr:'Test pazar '+i,'buyer-country':'Ülke '+i,market_region:region,source:'WORLD_BANK'}));
+const rows=[row,...otherRows];
 (async()=>{
   for(const [name,engine] of (process.env.GB_CHROMIUM_ONLY?[['chromium',chromium]]:[['chromium',chromium],['webkit',webkit]])){
     const browser=await engine.launch(name==='chromium'&&process.env.GB_SYSTEM_CHROMIUM?{executablePath:process.env.GB_SYSTEM_CHROMIUM,args:['--no-sandbox']}:undefined);
@@ -18,7 +21,7 @@ const root=path.join(__dirname,'..'),row={id:'fixture-opportunity',title_tr:'Tes
           if(u.pathname==='/rest/v1/user_roles')return r.fulfill({json:[{role}]});
           if(u.pathname==='/api/admin_opportunities'){
             feedCalls++;assert.equal(r.request().headers().authorization,'Bearer '+token);
-            return r.fulfill({json:{opportunities:[row]}});
+            return r.fulfill({json:{opportunities:rows}});
           }
           if(u.hostname!=='fixture.invalid')return r.abort();
           const file=path.join(root,u.pathname==='/app'?'web/app-shell.html':u.pathname);
@@ -32,7 +35,7 @@ const root=path.join(__dirname,'..'),row={id:'fixture-opportunity',title_tr:'Tes
           assert.equal(await nav.isVisible(),false);assert.equal(feedCalls,0);await page.close();continue;
         }
         const frame=page.frameLocator('#app');
-        await frame.locator('#stOpp').getByText('1',{exact:true}).waitFor();
+        await frame.locator('#stOpp').getByText(String(rows.length),{exact:true}).waitFor();
         await page.waitForFunction(()=>typeof document.getElementById('app').contentWindow.__GB_PREMIUM_MARKETS==='function');
         assert.equal(await frame.locator('.footerbar').isVisible(),false);
         assert.equal(await nav.getByRole('button',{name:'Ana Sayfa'}).getAttribute('aria-current'),'page');
@@ -46,9 +49,36 @@ const root=path.join(__dirname,'..'),row={id:'fixture-opportunity',title_tr:'Tes
             assert.equal(await frame.locator(key==='home'?'#home':'#panel').isVisible(),true);
           };
           await go('Pazarlar','markets');await frame.getByText('Dünyadaki Ticaret Fırsatlarını Keşfedin',{exact:true}).waitFor();
-          await go('Fırsatlar','opps');await frame.getByRole('heading',{name:'Test Elektrik Alımı',exact:true}).waitFor();
+          const marketBack=frame.locator('.pm2back'),dossierBack=frame.locator('.gbd-back'),dossier=frame.locator('.gbd-dossier');
+          for(const item of rows){
+            await frame.getByRole('button',{name:item.market_region+' fırsatlarını keşfet',exact:true}).tap();
+            await frame.locator('#title').getByText(item.market_region+' Fırsatları',{exact:true}).waitFor();
+            assert.equal(await frame.locator('#content .opp').count(),1);
+            await frame.locator('#content .opp').getByRole('button',{name:'Dosyayı aç →'}).tap();
+            await dossier.getByRole('heading',{name:item.title_tr,exact:true}).waitFor();
+            assert.equal(await dossier.getByRole('link',{name:'Bu fırsata teklif kaydet →'}).count(),item.id?1:0);
+            await dossierBack.tap();await frame.locator('#title').getByText(item.market_region+' Fırsatları',{exact:true}).waitFor();
+            await marketBack.tap();await frame.locator('#title').getByText('Global Pazarlar',{exact:true}).waitFor();
+          }
+          const country=frame.locator('#pm2c');
+          await country.selectOption('Mozambique');
+          assert.equal(await frame.locator('.pm2card').count(),1);
+          await frame.getByRole('button',{name:'Afrika fırsatlarını keşfet',exact:true}).tap();
+          await marketBack.tap();
+          assert.equal(await country.inputValue(),'Mozambique');
+          assert.equal(await frame.locator('.pm2card').count(),1);
+          await go('Fırsatlar','opps');
+          const opp=frame.locator('.brCard').filter({has:frame.getByRole('heading',{name:row.title_tr,exact:true})});
+          await opp.getByRole('button',{name:'Dosyayı aç →'}).tap();await dossier.getByRole('heading',{name:row.title_tr,exact:true}).waitFor();
+          await dossierBack.tap();await opp.waitFor();
+          await frame.getByRole('link',{name:'Fırsat Dosyaları',exact:true}).tap();await opp.waitFor();
           await go('Rapor','report');await frame.getByRole('heading',{name:'Yönetici Özeti',exact:true}).waitFor();
+          const priority=frame.locator('.gbp-item').filter({hasText:row.title_tr});
+          await priority.getByRole('button',{name:'Dosyayı aç →'}).tap();await dossier.getByRole('heading',{name:row.title_tr,exact:true}).waitFor();
+          await dossierBack.tap();await priority.waitFor();
           await go('Ayarlar','settings');await frame.getByRole('heading',{name:'Sistem Politikaları',exact:true}).waitFor();
+          assert.equal(await frame.getByRole('link',{name:'Hesap ayarları',exact:true}).getAttribute('href'),'/account');
+          assert.equal(await frame.getByRole('link',{name:'Güvenlik ve iki aşamalı doğrulama',exact:true}).getAttribute('href'),'/security');
           await go('Ana Sayfa','home');await frame.getByRole('heading',{name:'Broker Operasyon Merkezi',exact:true}).waitFor();
           const box=await nav.boundingBox();assert.ok(box&&box.y+box.height<=741&&box.width<=width);
         }
