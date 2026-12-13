@@ -15,6 +15,7 @@ from typing import Any
 
 from src.opportunity_identity import stable_opportunity_id
 from src.ted_search_fields import notice_context
+from src.customer_procurement_scope import customer_scope
 
 BUYER_DISPLAY = "Alıcı kimliği kontrollü tanıştırma ile paylaşılır"
 
@@ -206,6 +207,13 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     elif isinstance(row.get("source_text_status"), str) and row.get("source_text_status") in {"official_notice_read", "source_text_read", "pending"}:
         # Projection runs again at the authenticated API boundary.
         result["source_text_status"] = row["source_text_status"]
+    scope = customer_scope(row, result["opportunity_id"], result.get("notice_context"))
+    if scope is not None:
+        result["customer_scope"] = scope
+        result["product_name"] = scope["title"]
+        # This is an approved scope, not raw contracting-party text.
+        result.pop("product_detail", None)
+        result["source_text_status"] = "official_notice_read"
     completion = row.get("data_completion")
     missing = completion.get("missing_fields") if isinstance(completion, dict) else row.get("dossier_missing_fields")
     if isinstance(missing, list):

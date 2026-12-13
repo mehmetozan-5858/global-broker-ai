@@ -34,7 +34,7 @@ async function loadRequests(){var rows=await rpc('my_introduction_requests',{});
 
 function txt(v){return v==null?'':String(v).trim()}
 function safe(v,fallback){var s=txt(v);return s||fallback}
-function product(o){return safe(o.product_detail||o.product_name,'Ürün bilgisi kaynakta henüz netleşmedi')}
+function product(o){return safe((o.customer_scope||{}).title||o.product_detail||o.product_name,'Ürün bilgisi kaynakta henüz netleşmedi')}
 function country(o){return safe(o.country||o.country_code,'Ülke bilgisi kaynakta henüz netleşmedi')}
 function quantity(o){return o.lot_selection_required===true?'Kalem kapsamı inceleme bekliyor':safe(o.approx_quantity,'Miktar kaynakta belirtilmemiş')}
 function sourceReview(o){return {official_notice_read:'Ayrıntılı resmî ilan metni okundu',source_text_read:'Kaynak metni okundu',pending:'Kaynak okuması doğrulanamadı'}[o.source_text_status]||'Kaynak okuması doğrulanamadı'}
@@ -72,6 +72,42 @@ function activeRequest(o){return o&&o.opportunity_id?requestState[o.opportunity_
 function option(select,value,label){var el=document.createElement('option');el.value=value;el.textContent=label||value;select.appendChild(el)}
 function field(parent,label,value,missing){var row=document.createElement('div');row.className='cp-fact';var k=document.createElement('span');k.className='cp-key';k.textContent=label;var v=document.createElement('strong');v.textContent=value;if(missing)v.className='cp-missing';row.appendChild(k);row.appendChild(v);parent.appendChild(row)}
 function unique(rows,fn){var seen={},list=[];rows.forEach(function(o){var v=fn(o);if(v&&!seen[v]){seen[v]=true;list.push(v)}});return list.sort(function(a,b){return a.localeCompare(b,'tr')})}
+
+function scopedItems(o){var scope=o.customer_scope||{};return Array.isArray(scope.items)?scope.items.filter(function(item){return item&&typeof item==='object'}):[];}
+function detailsFor(o){
+  var scope=o.customer_scope||{},items=scopedItems(o);
+  var details=document.createElement('details');details.className='cp-scope';
+  var disclosure=document.createElement('summary');
+  disclosure.textContent=items.length?'İlan ayrıntılarını aç · '+items.length+(scope.item_kind==='scope_groups'?' ürün grubu':' kalem'):'İlan ayrıntılarını aç';
+  details.appendChild(disclosure);
+  var body=document.createElement('div');body.className='cp-scope-body';details.appendChild(body);
+  field(body,'Ürün / ne isteniyor?',product(o),!o.product_name);
+  if(o.product_detail&&o.product_name&&product(o)!==o.product_name)field(body,'Ürün grubu',o.product_name,false);
+  field(body,'Kaynak',source(o),!o.source_name&&!o.source_type);
+  field(body,'Teslim yeri',scope.delivery_city?scope.delivery_city+' · '+country(o):country(o),!scope.delivery_city&&!o.country);
+  field(body,'Miktar',quantity(o),!o.approx_quantity);
+  field(body,'Son teklif tarihi',scope.deadline||deadline(o),!scope.deadline&&!o.deadline);
+  if(scope.total_estimate)field(body,'İhalenin toplam tahmini',scope.total_estimate,false);
+  else if(o.estimated_budget&&o.budget_currency&&!o.lot_selection_required)field(body,'İlan tahmini',o.estimated_budget+' '+o.budget_currency,false);
+  if(items.length){
+    var list=document.createElement('ol');list.className='cp-scope-items';
+    items.forEach(function(item){
+      var row=document.createElement('li'),heading=document.createElement('strong');
+      heading.textContent=txt(item.product)||'Ürün adı resmî özet metninde belirtilmemiş';row.appendChild(heading);
+      var facts=document.createElement('small');
+      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,item.deadline&&!scope.deadline&&'Tarih: '+item.deadline,item.estimate&&'Kalem tahmini: '+item.estimate].filter(Boolean).join(' · ');
+      if(facts.textContent)row.appendChild(facts);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+  var note=document.createElement('p');note.className='cp-contact-msg';
+  note.textContent=scope.basis==='reviewed_notice'
+    ?'Bu bilgiler resmî ihale ilanından. İlan ile teknik şartname aynı belge değildir; belirtilmeyen ölçü ve adetler tahmin edilmez.'
+    :'Dosya, uygulamada doğrulanmış ve bu hesaba açık kaynak bilgilerini gösterir. Şartname incelemesi ayrı yürütülür.';
+  body.appendChild(note);
+  return details;
+}
 
 async function requestIntroduction(o,button,box){
   var t=token();if(!t){box.textContent='Önce hesabınıza giriş yapın.';return}
@@ -112,23 +148,24 @@ function mount(rows){
   function addMarket(name,key,total){
     var button=document.createElement('button');button.type='button';button.className='cp-unlock';
     button.textContent=name+' · '+total+' fırsat';
-    button.onclick=function(){regionFilter=key;countrySel.value='';render()};
+    button.onclick=function(){regionFilter=key;countrySel.value='';page=0;render()};
     marketButtons.push([button,key]);marketList.appendChild(button);
   }
   addMarket('Tüm pazarlar','',rows.length);
   regions.forEach(function(region){addMarket(region,region,rows.filter(function(row){return regionOf(row)===region}).length)});
-  resetFilters=function(){regionFilter='';query.value='';countrySel.value='';qualitySel.value='0';render()};
+  resetFilters=function(){regionFilter='';query.value='';countrySel.value='';qualitySel.value='0';page=0;render()};
+  var page=0,pageSize=24;
   function render(){
     marketButtons.forEach(function(pair){pair[0].setAttribute('aria-pressed',String(pair[1]===regionFilter))});
 
     var q=query.value.trim().toLocaleLowerCase('tr'),c=countrySel.value,minCoverage=Number(qualitySel.value||0);
-    var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)).toLocaleLowerCase('tr');return (!regionFilter||regionOf(o)===regionFilter)&&(!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
+    var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)+' '+((scopedItems(o)).map(function(item){return item.product||''}).join(' '))).toLocaleLowerCase('tr');return (!regionFilter||regionOf(o)===regionFilter)&&(!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
     count.textContent=filtered.length+' fırsat';results.textContent='';
     if(!filtered.length){var empty=document.createElement('div');empty.className='cp-empty';if(!e.all_sectors&&!(p.selected_sectors||[]).length)empty.innerHTML='<b>Henüz sektör seçmediniz.</b><br>Hesabım ekranından sektör kümenizi seçtiğinizde uygun fırsatlar burada görünür.';else empty.innerHTML='<b>Bu filtrelerle eşleşen fırsat yok.</b><br>Ürün aramasını temizleyin, ülke filtresini genişletin veya daha sonra yeniden kontrol edin.';results.appendChild(empty);return}
-    filtered.slice(0,100).forEach(function(o){
+    filtered.slice(page*pageSize,(page+1)*pageSize).forEach(function(o){
       var card=document.createElement('article');card.className='cp-card';
       var top=document.createElement('div');top.className='cp-card-top';var title=document.createElement('h3');title.textContent=product(o);top.appendChild(title);var badge=document.createElement('span');badge.className='cp-badge';badge.textContent=(policy&&policy.sectorClusters&&policy.sectorClusters[sectorOf(o)]?policy.sectorClusters[sectorOf(o)].name:'Fiziksel ürün');top.appendChild(badge);card.appendChild(top);
-      var facts=document.createElement('div');facts.className='cp-facts';if(o.notice_context)field(facts,'İlan türü',o.notice_context.label_tr,o.notice_context.research_only===true);field(facts,'Alıcı',maskedBuyer(),true);field(facts,'Ülke',country(o),!o.country&&!o.country_code);field(facts,'Yaklaşık miktar',quantity(o),!o.approx_quantity);field(facts,'Son tarih',deadline(o),!o.deadline);field(facts,'İlanın tahmini bütçesi',o.lot_selection_required===true?'Kalem kapsamı inceleme bekliyor':o.estimated_budget&&o.budget_currency?o.estimated_budget+' '+o.budget_currency:'Bütçe kaynakta belirtilmemiş',!o.estimated_budget);if(o.lot_selection_required)field(facts,'İhale kalemleri',lotReview(o),true);field(facts,'Teslim / Incoterm',delivery(o),!o.delivery_term);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);field(facts,'Kaynak',source(o),!o.source_name&&!o.source_type);field(facts,'Doğrulama',verification(o),!o.verification_category);field(facts,'Kaynak incelemesi',sourceReview(o),!o.source_text_status||o.source_text_status==='pending');if(Number.isInteger(o.source_line_item_count)&&o.source_line_item_count>0)field(facts,'Kaynak tablosu',o.source_line_item_count+' ürün satırı ayrı okundu; kapsam seçimi gerekiyor',true);if(missingDetails(o))field(facts,'Tamamlanacak bilgiler',missingDetails(o),true);coverageWarnings(o).forEach(function(message){field(facts,'Belge kapsamı / Document coverage',message,true)});if(o.source_data_state==='previously_verified_document')field(facts,'Bilginin tarihi','Önceki doğrulanmış belge • '+String(o.source_verified_at||'').slice(0,10),true);card.appendChild(facts);var reviewNote=document.createElement('p');reviewNote.className='cp-contact-msg';reviewNote.textContent='Kaynak metninin okunması; tam şartname, alıcı veya teklif uygunluğu onayı değildir.';card.appendChild(reviewNote);
+      var facts=document.createElement('div');facts.className='cp-facts';if(o.notice_context)field(facts,'İlan türü',o.notice_context.label_tr,o.notice_context.research_only===true);field(facts,'Alıcı',maskedBuyer(),true);field(facts,'Ülke',country(o),!o.country&&!o.country_code);field(facts,'Yaklaşık miktar',quantity(o),!o.approx_quantity);field(facts,'Son tarih',deadline(o),!o.deadline);field(facts,'İlanın tahmini bütçesi',o.lot_selection_required===true?'Kalem kapsamı inceleme bekliyor':o.estimated_budget&&o.budget_currency?o.estimated_budget+' '+o.budget_currency:'Bütçe kaynakta belirtilmemiş',!o.estimated_budget);if(o.lot_selection_required)field(facts,'İhale kalemleri',lotReview(o),true);field(facts,'Teslim / Incoterm',delivery(o),!o.delivery_term);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);field(facts,'Kaynak',source(o),!o.source_name&&!o.source_type);field(facts,'Doğrulama',verification(o),!o.verification_category);field(facts,'Kaynak incelemesi',sourceReview(o),!o.source_text_status||o.source_text_status==='pending');if(Number.isInteger(o.source_line_item_count)&&o.source_line_item_count>0)field(facts,'Kaynak tablosu',o.source_line_item_count+' ürün satırı ayrı okundu; kapsam seçimi gerekiyor',true);if(missingDetails(o))field(facts,'Tamamlanacak bilgiler',missingDetails(o),true);coverageWarnings(o).forEach(function(message){field(facts,'Belge kapsamı / Document coverage',message,true)});if(o.source_data_state==='previously_verified_document')field(facts,'Bilginin tarihi','Önceki doğrulanmış belge • '+String(o.source_verified_at||'').slice(0,10),true);card.appendChild(facts);card.appendChild(detailsFor(o));var reviewNote=document.createElement('p');reviewNote.className='cp-contact-msg';reviewNote.textContent='Kaynak metninin okunması; tam şartname, alıcı veya teklif uygunluğu onayı değildir.';card.appendChild(reviewNote);
       if(o.supplier_match_status==='capability_only_exact_spec_pending')field(facts,'Tedarik araştırması',String(o.supplier_capability_count)+' üreticinin ürün kabiliyeti kaynakla eşleşti; tam şartname ve teklif onayı bekleniyor',true);
       var foot=document.createElement('div');foot.className='cp-foot';var cov=document.createElement('span');cov.textContent='Kaynak destekli alan: '+coverage(o)+'/'+coverageTotal(o);foot.appendChild(cov);
       var button=document.createElement('button');button.className='cp-unlock';var credits=entitlement().contact_credits_remaining,req=activeRequest(o);var status=document.createElement('div');status.className='cp-contact-msg';
@@ -137,11 +174,17 @@ function mount(rows){
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
       foot.appendChild(button);card.appendChild(foot);card.appendChild(status);results.appendChild(card);
     });
+    if(filtered.length>pageSize){
+      var pager=document.createElement('div');pager.className='cp-scope-page';
+      var pages=Math.ceil(filtered.length/pageSize),label=document.createElement('span');label.textContent='Sayfa '+(page+1)+' / '+pages;
+      function control(label,step,off){var b=document.createElement('button');b.type='button';b.className='cp-unlock';b.textContent=label;b.disabled=off;b.onclick=function(){page+=step;render();count.scrollIntoView({block:'nearest'})};return b}
+      pager.appendChild(control('Önceki',-1,page===0));pager.appendChild(label);pager.appendChild(control('Sonraki',1,page+1>=pages));results.appendChild(pager);
+    }
   }
-  [query,countrySel,qualitySel].forEach(function(el){el.addEventListener(el===query?'input':'change',render)});render();
+  [query,countrySel,qualitySel].forEach(function(el){el.addEventListener(el===query?'input':'change',function(){page=0;render()})});render();
 }
 
-function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access[hidden]{display:none}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
+function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-scope{margin-top:11px;border:1px solid #355978;border-radius:10px}.cp-scope summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px;color:#fff;font-weight:750}.cp-scope-body{padding:10px 12px;border-top:1px solid #355978}.cp-scope-body .cp-fact{padding:4px 0}.cp-scope-items{padding-left:24px}.cp-scope-items li{margin:7px 0;overflow-wrap:anywhere}.cp-scope-items small{display:block;color:#bbced8}.cp-scope-page{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:12px;padding:8px}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access[hidden]{display:none}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
 
 function loadState(kind){
   var cards=document.getElementById('cards');if(!cards)return;marketList=null;resetFilters=null;
