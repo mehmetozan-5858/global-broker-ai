@@ -44,6 +44,8 @@ class TedFailureTelemetryTests(unittest.TestCase):
             result = ted_xml_enricher.enrich_payload({"opportunities": [row]})
         self.assertEqual(result["document_extraction"]["ted_document_failed_notices"], 0)
         self.assertEqual(result["document_extraction"]["ted_html_parsed"], 1)
+        self.assertEqual(result["document_extraction"]["ted_document_failure_stages"]["ted_xml"],
+                         {"ted_source_not_xml": 1})
 
 
 if __name__ == "__main__":

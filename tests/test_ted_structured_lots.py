@@ -54,6 +54,23 @@ class TedStructuredLotTests(unittest.TestCase):
         self.assertEqual(row['quantity'],'5 C62')
         self.assertEqual(row['estimated_value'],'16000')
 
+    def test_ted_23570_2026_pdf_lot_values_stay_separate(self):
+        # Source values from the official PDF, encoded as a local XML fixture.
+        source = 'https://ted.europa.eu/en/notice/23570-2026/pdfs'
+        printed = lot('LOT-0001', '', '25000000', '2026-01-30')
+        digital = lot('LOT-0002', '', '5000000', '2026-01-30')
+        lots = extract_ted_lots(document(printed.replace('EUR', 'NOK'), digital.replace('EUR', 'NOK')))
+        row = {}
+        apply_ted_lots(row, lots, source)
+        self.assertEqual(row['ted_lot_count'], 2)
+        self.assertNotIn('estimated_value', row)
+        for lot_id, budget in [('LOT-0001', '25000000'), ('LOT-0002', '5000000')]:
+            with self.subTest(lot_id=lot_id):
+                selected = {'selected_lot_id': lot_id}
+                apply_ted_lots(selected, lots, source)
+                self.assertEqual(selected['estimated_value'], budget)
+                self.assertEqual(selected['budget_currency'], 'NOK')
+
     def test_multilot_ambiguity_blocks_core_and_financial_readiness(self):
         from src.data_completion_queue import build
         from src.commercial_feasibility import assess
@@ -92,7 +109,7 @@ class TedStructuredLotTests(unittest.TestCase):
         self.assertEqual(_ted_xml_url(row),'https://ted.europa.eu/en/notice/12345-2026/xml')
         self.assertEqual(_ted_xml_url({'source':'TED','publication-number':'12345-2026'}),'https://ted.europa.eu/en/notice/12345-2026/xml')
 
-    def test_html_response_to_xml_uses_identity_checked_html_download(self):
+    def test_html_response_to_xml_does_not_use_untrusted_html_fallback(self):
         row={'source':'TED','publication-number':'12345-2026'}
         html=('<html><body><h1>Notice 12345-2026</h1><p>'+('Procurement of industrial pumps, source-backed technical and participation conditions. '*5)+'</p></body></html>').encode()
         calls=[]
@@ -100,9 +117,9 @@ class TedStructuredLotTests(unittest.TestCase):
             calls.append(url)
             return html,'text/html',url
         with patch('src.document_parser._download',side_effect=download):
-            self.assertTrue(enrich_opportunity(row))
-        self.assertEqual(calls,['https://ted.europa.eu/en/notice/12345-2026/xml','https://ted.europa.eu/en/notice/12345-2026/html'])
-        self.assertTrue(row['document_extraction']['ted_html_parsed'])
+            self.assertFalse(enrich_opportunity(row))
+        self.assertEqual(calls,['https://ted.europa.eu/en/notice/12345-2026/xml'])
+        self.assertFalse(row['document_extraction'].get('ted_html_parsed', False))
         self.assertFalse(row['document_extraction']['ted_xml_parsed'])
         self.assertFalse(is_xml_source(html,'text/html',calls[0]))
 
