@@ -11,7 +11,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
 </style>
 </head>
 <body>
-<iframe id="portal" src="/web/index.html" title="Global Broker Fırsat Portalı"></iframe>
+<iframe id="portal" src="/web/index.html?customer=1" title="Global Broker Fırsat Portalı"></iframe>
 <script>
 (function(){
   var frame=document.getElementById('portal');
@@ -42,7 +42,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
       var originalHome=w.goHome;
       if(typeof originalHome==='function')w.goHome=function(){originalHome();setActive('home');w.scrollTo(0,0);};
       var originalOpen=w.openCard;
-      if(typeof originalOpen==='function')w.openCard=function(k,t){originalOpen(k,t);var active=(k==='agents'||k==='opps'||k==='report'||k==='settings')?k:'';if(active)setActive(active);w.scrollTo(0,0);var panel=d.getElementById('panel');if(panel)panel.scrollIntoView({block:'start'});};
+      if(typeof originalOpen==='function')w.openCard=function(k,t){originalOpen(k,t);var active=(k==='agents'||k==='opps'||k==='report'||k==='settings')?k:'';if(active)setActive(active);w.scrollTo(0,0);var panel=d.getElementById('panel');if(panel&&panel.style.display!=='none')panel.scrollIntoView({block:'start'});};
       setActive('home');
     }
 
@@ -61,7 +61,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
     addScript(d,'/web/secure-feed-bridge.js').onload=function(){
       addScript(d,'/web/introduction-bridge.js').onload=function(){
         addScript(d,'/web/pricing-policy.js').onload=function(){
-          addScript(d,'/web/customer-portal.js');
+          addScript(d,'/web/customer-portal.js?v=menu-feed-1');
           addScript(d,'/web/customer-truth-label.js');
           addScript(d,'/web/customer-guidance.js');
           addScript(d,'/web/customer-onboarding.js');

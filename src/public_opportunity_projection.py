@@ -108,6 +108,10 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     for key, value in candidates.items():
         if value is not None:
             result[key] = value
+    region = row.get("market_region")
+    if region in ("Avrupa", "Orta Doğu", "Çin / Doğu Asya", "ABD / Kuzey Amerika",
+                  "Asya-Pasifik", "Afrika", "Diğer Pazarlar"):
+        result["market_region"] = region
     detail = _scalar(row.get('public_product_detail') or row.get('product_detail'))
     if detail:
         result['product_detail'] = detail

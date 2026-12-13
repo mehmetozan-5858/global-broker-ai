@@ -5,6 +5,25 @@ var SB_URL='https://yhzdqrqzjruduohypvqf.supabase.co';
 var SB_KEY='sb_publishable_fFtN0JmDBp8TP01lKJhTFQ_sx6mkt-w';
 var accessState=null;
 var requestState={};
+var regions=['Avrupa','Orta Doğu','Çin / Doğu Asya','ABD / Kuzey Amerika','Asya-Pasifik','Afrika','Diğer Pazarlar'];
+var currentView='home', searchPanel=null, marketList=null, regionFilter=null, resetFilters=null;
+function regionOf(row){return regions.indexOf(row.market_region)>=0?row.market_region:'Diğer Pazarlar'}
+function placePanel(panel){
+  var cards=document.getElementById('cards'),slot=document.getElementById('pc');
+  if(currentView!=='home'&&slot){slot.textContent='';slot.appendChild(panel)}
+  else if(cards)cards.parentNode.insertBefore(panel,cards);
+}
+function showFeed(view){
+  var changed=currentView!==view;
+  currentView=view;
+  if(!searchPanel)return;
+  if(marketList)marketList.hidden=view!=='markets';
+  if(changed&&resetFilters)resetFilters();
+  placePanel(searchPanel);
+}
+window.GBShowCustomerFeed=showFeed;
+function installPanel(panel){searchPanel=panel;placePanel(panel)}
+
 
 function token(){try{return localStorage.getItem('gb_access_token')||''}catch(e){return ''}}
 var loading=false;
@@ -82,12 +101,28 @@ function mount(rows){
   var selectedNames=(p.selected_sectors||[]).map(function(id){return policy&&policy.sectorClusters&&policy.sectorClusters[id]?policy.sectorClusters[id].name:id}).join(', ');
   var panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel';
   panel.innerHTML='<div class="cp-head"><div><small>MÜŞTERİ FIRSAT PORTALI · '+String(e.plan_id||'free').toUpperCase()+'</small><h2>Sektörünüze uygun doğrulanabilir ticaret fırsatları</h2><p>'+(selectedNames?'Aktif sektörler: '+selectedNames+'. ':'Henüz sektör seçmediniz. Hesabım ekranından sektör kümenizi seçin. ')+'Bu ekranda yalnız müşteri için güvenli alanlar gösterilir. Alıcı kimliği ve iletişim bilgileri Tanıştırma Kredisi sonrasında kontrollü doğrulama süreciyle paylaşılır.</p></div><div class="cp-count" id="cpCount">0 fırsat</div></div><div class="cp-access"><span>Kalan Tanıştırma Kredisi: <b id="cpCredits">'+String(e.contact_credits_remaining==null?'Sınırsız':e.contact_credits_remaining)+'</b></span><a href="/account">Sektör / paket ayarları →</a></div><div class="cp-help"><b>Nasıl kullanılır?</b> Ürün ve ülke filtrelerini daraltın, karttaki kaynak kapsamını kontrol edin ve uygun fırsatta “Tanıştırma talebi gönder” düğmesini kullanın. Eksik alanlar tahmin edilmez; “belirtilmemiş” olarak gösterilir.</div><div class="cp-filters"><label>Ürün ara<input id="cpQuery" type="search" placeholder="Örn. pompa, mobilya, laboratuvar..." autocomplete="off"></label><label>Ülke<select id="cpCountry"><option value="">Tüm seçili ülkeler</option></select></label><label>Kaynak kapsamı<select id="cpQuality"><option value="0">Tümü</option><option value="2">En az 2 alan</option><option value="4">En az 4 alan</option><option value="6">6 alan</option></select></label></div><div id="cpResults" class="cp-results"></div>';
-  cards.parentNode.insertBefore(panel,cards);
+  marketList=document.createElement('div');marketList.className='cp-access';marketList.style.flexWrap='wrap';marketList.hidden=currentView!=='markets';
+  var resultsNode=panel.querySelector('#cpResults');resultsNode.before(marketList);
+  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total)total.textContent=String(rows.length)}
+  installPanel(panel);
   var countrySel=document.getElementById('cpCountry'),qualitySel=document.getElementById('cpQuality'),query=document.getElementById('cpQuery'),results=document.getElementById('cpResults'),count=document.getElementById('cpCount');
   unique(rows,country).filter(function(v){return v.indexOf('henüz netleşmedi')<0}).forEach(function(v){option(countrySel,v)});
+  regionFilter='';
+  var marketButtons=[];
+  function addMarket(name,key,total){
+    var button=document.createElement('button');button.type='button';button.className='cp-unlock';
+    button.textContent=name+' · '+total+' fırsat';
+    button.onclick=function(){regionFilter=key;countrySel.value='';render()};
+    marketButtons.push([button,key]);marketList.appendChild(button);
+  }
+  addMarket('Tüm pazarlar','',rows.length);
+  regions.forEach(function(region){addMarket(region,region,rows.filter(function(row){return regionOf(row)===region}).length)});
+  resetFilters=function(){regionFilter='';query.value='';countrySel.value='';qualitySel.value='0';render()};
   function render(){
+    marketButtons.forEach(function(pair){pair[0].setAttribute('aria-pressed',String(pair[1]===regionFilter))});
+
     var q=query.value.trim().toLocaleLowerCase('tr'),c=countrySel.value,minCoverage=Number(qualitySel.value||0);
-    var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)).toLocaleLowerCase('tr');return (!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
+    var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)).toLocaleLowerCase('tr');return (!regionFilter||regionOf(o)===regionFilter)&&(!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
     count.textContent=filtered.length+' fırsat';results.textContent='';
     if(!filtered.length){var empty=document.createElement('div');empty.className='cp-empty';if(!e.all_sectors&&!(p.selected_sectors||[]).length)empty.innerHTML='<b>Henüz sektör seçmediniz.</b><br>Hesabım ekranından sektör kümenizi seçtiğinizde uygun fırsatlar burada görünür.';else empty.innerHTML='<b>Bu filtrelerle eşleşen fırsat yok.</b><br>Ürün aramasını temizleyin, ülke filtresini genişletin veya daha sonra yeniden kontrol edin.';results.appendChild(empty);return}
     filtered.slice(0,100).forEach(function(o){
@@ -106,17 +141,18 @@ function mount(rows){
   [query,countrySel,qualitySel].forEach(function(el){el.addEventListener(el===query?'input':'change',render)});render();
 }
 
-function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
+function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access[hidden]{display:none}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
 
 function loadState(kind){
-  var cards=document.getElementById('cards');if(!cards)return;cards.hidden=true;
+  var cards=document.getElementById('cards');if(!cards)return;marketList=null;resetFilters=null;
   var old=document.getElementById('customerSearch');if(old)old.remove();
+  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total)total.textContent='—'}
   var messages={loading:['Fırsatlar yükleniyor','Hesap erişiminiz ve güncel ilanlar kontrol ediliyor.'],auth:['Yeniden giriş yapın','Oturumunuz doğrulanamadı. Giriş yaptıktan sonra fırsat ekranına dönebilirsiniz.'],access:['Hesap erişiminizi kontrol edin','Bu hesap için fırsat erişimi doğrulanamadı. Paket ve hesap durumunuzu kontrol edin.'],limited:['İstek sınırına ulaşıldı','Kısa süre sonra yeniden deneyin.'],unavailable:['Fırsatlar yüklenemedi','Bağlantı veya hizmet geçici olarak kullanılamıyor. Bu durum fırsat bulunmadığı anlamına gelmez.']};
   var copy=messages[kind]||messages.unavailable,panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');
   var heading=document.createElement('h2');heading.textContent=copy[0];panel.appendChild(heading);var message=document.createElement('p');message.textContent=copy[1];panel.appendChild(message);
   if(kind==='auth'||kind==='access'){var link=document.createElement('a');link.href='/account?next=%2Fcustomer';link.target='_top';link.textContent=kind==='auth'?'Hesabınıza giriş yapın':'Hesap ve paket bilgileri';link.className='cp-unlock';panel.appendChild(link)}
   if(kind!=='loading'){var retry=document.createElement('button');retry.type='button';retry.className='cp-unlock';retry.textContent='Yeniden dene';retry.onclick=loadPortal;panel.appendChild(retry)}
-  cards.parentNode.insertBefore(panel,cards);
+  installPanel(panel);
 }
 async function loadPortal(){
   if(loading)return;loading=true;requestState={};loadState('loading');
@@ -131,5 +167,6 @@ async function loadPortal(){
   }catch(error){var status=error&&error.status;loadState(status===401?'auth':status===403?'access':status===429?'limited':'unavailable')}
   finally{loading=false}
 }
+if(window.GBCustomerView){var active=window.GBCustomerView();if(active==='opps'||active==='markets')currentView=active}
 style();loadPortal();
 })();
