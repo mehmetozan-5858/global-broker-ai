@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from src.public_opportunity_projection import project_public_opportunity
+from src.portal_country_codes import ISO_ALPHA3_TO_ALPHA2
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://yhzdqrqzjruduohypvqf.supabase.co").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_fFtN0JmDBp8TP01lKJhTFQ_sx6mkt-w")
@@ -30,6 +31,7 @@ COUNTRY_CODES = {
     "poland":"PL","romania":"RO","bulgaria":"BG","greece":"GR","austria":"AT","switzerland":"CH","sweden":"SE","norway":"NO","denmark":"DK","finland":"FI",
     "saudi arabia":"SA","united arab emirates":"AE","uae":"AE","qatar":"QA","kuwait":"KW","oman":"OM","bahrain":"BH","jordan":"JO","egypt":"EG",
     "china":"CN","india":"IN","japan":"JP","south korea":"KR","korea":"KR","singapore":"SG","malaysia":"MY","indonesia":"ID","vietnam":"VN","thailand":"TH",
+    "armenia":"AM","ethiopia":"ET","malawi":"MW","marshall islands":"MH","mozambique":"MZ","pakistan":"PK","tanzania":"TZ","uganda":"UG",
     "australia":"AU","new zealand":"NZ","south africa":"ZA","morocco":"MA","algeria":"DZ","tunisia":"TN","nigeria":"NG","kenya":"KE"
 }
 
@@ -85,6 +87,16 @@ def _data_path():
 
 
 def _sector_for(row):
+    # A wooden pole in electrical distribution materials is not furniture.
+    # Require corroboration; ambiguous categories retain the old classification.
+    fields = row.get("field_evidence")
+    product = fields.get("product") if isinstance(fields, dict) else None
+    if (row.get("source") == "WORLD_BANK" and row.get("sector_id") in ("furniture", "other")
+            and row.get("categories") == ["electrical_electronics"] and isinstance(product, dict)
+            and product.get("status") == "source_backed" and product.get("inferred") is False
+            and re.search(r"\belectrical materials for distribution networks\b",
+                          _text(product.get("value")), re.IGNORECASE)):
+        return "electronics"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
     hay = " ".join([
@@ -102,7 +114,7 @@ def _country_code(row):
     raw = _text(_pick(row, ["buyer-country", "country_code", "country_name", "project_ctry_name", "country"])).strip()
     if re.fullmatch(r"[A-Za-z]{2}", raw):
         return raw.upper()
-    return COUNTRY_CODES.get(raw.lower(), "")
+    return ISO_ALPHA3_TO_ALPHA2.get(raw.upper()) or COUNTRY_CODES.get(raw.lower(), "")
 
 
 class handler(BaseHTTPRequestHandler):
@@ -154,11 +166,10 @@ class handler(BaseHTTPRequestHandler):
             sector = _sector_for(row)
             if not all_sectors and (not selected_sectors or sector not in selected_sectors):
                 continue
-            if selected_countries:
-                code = _country_code(row)
-                if not code or code not in selected_countries:
-                    continue
-            result.append(project_public_opportunity(row, sector_id=sector))
+            code = _country_code(row)
+            if selected_countries and (not code or code not in selected_countries):
+                continue
+            result.append(project_public_opportunity({**row, "country_code": code} if code else row, sector_id=sector))
             if len(result) >= 250:
                 break
 
