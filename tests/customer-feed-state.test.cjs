@@ -5,6 +5,9 @@ function harness({status=503,payload={},noToken=false,network=false,hung=false,i
  const ids=new Map(),all=[],timers=new Map();let timerId=0,feedCalls=0,rpcCalls=0;
  function element(tag){const node={tag,children:[],textContent:'',setAttribute(){},appendChild(child){this.children.push(child)},remove(){ids.delete(this.id)}};Object.defineProperty(node,'id',{get(){return this._id},set(id){this._id=id;ids.set(id,this)}});all.push(node);return node}
  const parent={insertBefore(node){ids.set(node.id,node)}},cards=element('section');cards.id='cards';cards.parentNode=parent;
+ for(const id of ['cpCountry','cpQuality','cpQuery','cpResults','cpCount']){
+  const control=element('div');control.id=id;control.value='';control.addEventListener=(name,handler)=>{control[name]=handler};
+ }
  const response=(code,data)=>({ok:code>=200&&code<300,status:code,json:async()=>{if(invalidJSON&&code===status)throw Error('PRIVATE SERVER TRACE');return data}});
  const fetch=async(url,opts)=>{
   if(hung)return new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted'))));
@@ -33,4 +36,18 @@ test('unreadable introduction request history never renders actionable opportuni
   assert.equal(h.feedCalls(),0,requestMode);
   assert.equal(h.timers.size,0,requestMode);
  }
+});
+
+test('published product detail is displayed and searchable in customer cards',async()=>{
+ const h=harness({status:200,payload:{opportunities:[
+  {goods_status:'goods_candidate',product_name:'CPV-123',public_product_detail:'Endüstriyel pompa seti'},
+  {goods_status:'goods_candidate',product_name:'Yedek vana'}
+ ]}});
+ await flush();
+ assert.ok(h.all.some(n=>n.tag==='h3'&&n.textContent==='Endüstriyel pompa seti'));
+ const query=h.ids.get('cpQuery');
+ query.value='pompa';query.input();
+ assert.equal(h.ids.get('cpCount').textContent,'1 fırsat');
+ query.value='CPV-123';query.input();
+ assert.equal(h.ids.get('cpCount').textContent,'1 fırsat');
 });
