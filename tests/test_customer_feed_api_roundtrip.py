@@ -71,3 +71,11 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         unknown = {'goods_status':'approved','sector_id':'machinery'}
         service = {'goods_status':'goods_candidate','export_goods_review':{'status':'service_candidate'},'sector_id':'machinery'}
         self.assertEqual(self.request(raw + [unknown, service], all_sectors=True)[1]['count'], 2)
+
+    def test_two_letter_source_country_survives_projection_for_browser_filters(self):
+        row = self.rows()[0]
+        row.pop("country_code")
+        row["buyer-country"] = "de"
+        masked = project_public_feed({"opportunities": [row]})["opportunities"]
+        self.assertEqual(masked[0]["country_code"], "DE")
+        self.assertEqual(self.request(masked, ["machinery"], ["DE"])[1]["count"], 1)

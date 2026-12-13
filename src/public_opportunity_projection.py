@@ -100,10 +100,17 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     if context is not None:
         result["notice_context"] = context
 
+    country = _evidence_value(row, "country") or _pick(
+        row, ("buyer-country", "country_name", "project_ctry_name", "country", "country_code")
+    )
+    country_code = _pick(row, ("country_code", "buyer_country_code"))
+    if not country_code and isinstance(country, str) and re.fullmatch(r"[A-Za-z]{2}", country.strip()):
+        country_code = country.strip().upper()
+
     candidates = {
         "product_name": _evidence_value(row, "product") or _pick(row, ("product_name", "product", "title_tr", "title_original", "notice-title", "title")),
-        "country": _evidence_value(row, "country") or _pick(row, ("buyer-country", "country_name", "project_ctry_name", "country", "country_code")),
-        "country_code": _pick(row, ("country_code", "buyer_country_code")),
+        "country": country,
+        "country_code": country_code,
         "approx_quantity": _evidence_value(row, "quantity") or _pick(row, ("quantity-lot", "quantity", "requested_quantity", "qty", "approx_quantity")),
         "deadline": _evidence_value(row, "deadline") or _pick(row, ("deadline-receipt-tender-date-lot", "responseDeadLine", "deadline_date", "submission_deadline_date", "deadline", "closing_date")),
         "delivery_term": _pick(row, ("incoterm", "delivery_term", "delivery_terms", "delivery_condition")),
