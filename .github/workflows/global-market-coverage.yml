@@ -1,0 +1,25 @@
+name: Global Broker Trade Data Coverage
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 5 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: global-market-coverage
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check five product groups against UN Comtrade
+        run: python -m src.global_market_radar --check
