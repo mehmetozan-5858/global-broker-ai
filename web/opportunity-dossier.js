@@ -6,16 +6,16 @@ function s(v){return String(v==null?'':v).trim()}
 function norm(v){return s(v).toLocaleLowerCase('tr-TR').replace(/\s+/g,' ')}
 function pick(o,ks,fallback){for(var i=0;i<ks.length;i++){var v=o&&o[ks[i]];if(v!==undefined&&v!==null&&v!=='')return v}return fallback===undefined?'Bekleniyor':fallback}
 function obj(o,k){return o&&o[k]&&typeof o[k]==='object'?o[k]:{}}
-function title(o){return pick(o,['title_tr','title_original','notice-title'],'Başlık bekleniyor')}
+function title(o){if(o.procurement_brief&&o.procurement_brief.title)return o.procurement_brief.title;return pick(o,['title_tr','title_original','notice-title'],'Başlık bekleniyor')}
 function country(o){return pick(o,['buyer-country','buyer_country','project_ctry_name','country_name'],'Ülke bekleniyor')}
 function city(o){return pick(o,['buyer-city','buyer_city','city','project_city','town','locality','place'],'Şehir bekleniyor')}
 function buyer(o){return pick(o,['buyer-name','buyer_name','buyer','project_name'],'Alıcı bekleniyor')}
-function summary(o){return pick(o,['demand_summary_tr','detail_tr','description-lot','description','title_tr'],'Talep özeti bekleniyor')}
-function product(o){return pick(o,['product','product_name','product_category','cpv_description','classification-cpv','categories'],'Ürün ayrıştırması bekleniyor')}
+function summary(o){var b=o.procurement_brief||{};return b.summary||b.source_details&&b.source_details[0]||pick(o,['detail_tr','detail_original','description','title_tr'],'Talep özeti bekleniyor')}
+function product(o){var b=o.procurement_brief||{};if(b.lots&&b.lots.length>1)return b.lots.length+' kalem';if(b.lots&&b.lots[0]&&b.lots[0].product)return b.lots[0].product;return pick(o,['product','product_name','product_category','cpv_description','classification-cpv','categories'],'Ürün ayrıştırması bekleniyor')}
 function quantity(o){if(o.ted_lot_selection_required||o.source_lot_selection_required)return 'Kalem seçimi gerekiyor';return pick(o,['quantity-lot','quantity','estimated_quantity','volume'],'Miktar bekleniyor')}
-function budget(o){if(o.ted_lot_selection_required||o.source_lot_selection_required)return 'Kalem seçimi gerekiyor';var value=pick(o,['estimated-value-lot','estimated_value','budget','amount','value'],'Bütçe bekleniyor');return String(value)+(o.budget_currency?' '+s(o.budget_currency):'')}
-function deadline(o){return pick(o,['deadline-receipt-tender-date-lot','submission_deadline_date','deadline'],'Son tarih bekleniyor')}
-function delivery(o){return pick(o,['delivery_location','delivery-place','delivery_place','place-of-performance','place_of_performance'],'Teslim yeri bekleniyor')}
+function budget(o){if(o.procurement_brief&&o.procurement_brief.budget)return o.procurement_brief.budget;if(o.ted_lot_selection_required||o.source_lot_selection_required)return 'Kalem seçimi gerekiyor';var value=pick(o,['estimated-value-lot','estimated_value','budget','amount','value'],'Bütçe bekleniyor');return String(value)+(o.budget_currency?' '+s(o.budget_currency):'')}
+function deadline(o){if(typeof window.deadline==='function'&&window.deadline!==deadline)return window.deadline(o);return pick(o,['deadline_normalized','deadline-receipt-tender-date-lot','submission_deadline_date','deadline'],'Son tarih bekleniyor')}
+function delivery(o){if(o.procurement_brief&&o.procurement_brief.location)return o.procurement_brief.location;return pick(o,['delivery_location','delivery-place','delivery_place','place-of-performance','place_of_performance'],'Teslim yeri bekleniyor')}
 function links(o){var ks=['url','source_url','notice_url','official_url','document_url','documents_url','tender_url'],out=[];ks.forEach(function(k){var v=s(o&&o[k]);if(/^https?:\/\//i.test(v)&&out.indexOf(v)<0)out.push(v)});return out}
 function meaningful(v){var x=norm(v);return !!x&&!/(pending|not_started|bekleniyor|unknown|research_pending|route_pending|due_diligence_pending)/.test(x)}
 function statusClass(v){var x=norm(v);if(/unverified|not_verified|invalid|expired|pending|research|review|bekleniyor|not_started/.test(x))return 'warn';if(/^(signed|active|approved|verified|completed|ready)$/.test(x))return 'good';return 'neutral'}
@@ -68,6 +68,7 @@ function render(o,host,titleHost,back,quoteAllowed){var w=obj(o,'workflow'),sr=o
 html+=o.notice_source_state==='previously_verified_document'?'<p class="gbd-muted">Alanlar önceki doğrulanmış belge okumasından: '+esc(String(o.notice_source_verified_at||'').slice(0,10))+'</p>':'';
 html+=o.source_lot_selection_required?'<p class="gbd-muted">Alım kalemi kapsamı inceleme bekliyor. Toplam miktar ve bütçe doğrulanmadı.</p>':o.ted_lot_selection_required?'<p class="gbd-muted">Bu ilan '+Number(o.ted_lot_count||(o.ted_lots||[]).length)+' ayrı kalem içeriyor. Miktar ve bütçe kalem bazında incelenmelidir.</p>':'';
 html+=section('1 · Talep', '<p class="gbd-summary">'+esc(summary(o))+'</p><div class="gbd-grid">'+field('Ürün / Kalem',product(o))+field('Miktar',quantity(o))+field('İlanın tahmini bütçesi',budget(o))+field('Son tarih',deadline(o))+field('Teslim yeri',delivery(o))+field('Fırsat türü',pick(o,['opportunity_type','notice_type','procedure-type'],'Bekleniyor'))+'</div>');
+html+=sourceBrief(o);
 html+=section('2 · Alıcı & Kaynak','<div class="gbd-grid">'+field('Alıcı / Kurum',buyer(o))+field('Alıcı doğrulama',o.buyer_verified===true?'Doğrulandı':'Doğrulama bekleniyor')+field('Kaynak',pick(o,['source'],'Kaynak adı bekleniyor'))+field('Pazar bölgesi',pick(o,['market_region'],'Bölge bekleniyor'))+'</div>'+sourceLinks(o));
 var sourceRows=Array.isArray(o.source_line_items)?o.source_line_items.filter(function(row){return row&&typeof row==='object'&&!Array.isArray(row)}).slice(0,64):[];
 if(sourceRows.length)html+=section('Kaynakta ayrılan ürün satırları','<p class="gbd-muted">Ürün, bölge ve miktarlar ayrı tutulur. Kapsam seçimi, tam şartname ve teklif onayı bekleniyor.</p>'+sourceRows.map(function(row){return '<div class="gbd-field"><small>'+esc('Kalem '+s(row.lot_id)+' · '+s(row.lot_label))+'</small><b>'+esc(row.product)+'</b><p>'+esc(s(row.quantity)+' '+s(row.unit)+' · '+s(row.destination))+'</p></div>'}).join(''));
@@ -84,6 +85,20 @@ host.innerHTML=html;wireRFQ(o,host);if(titleHost)titleHost.textContent='Fırsat 
 function bestMatch(text,meta){var nt=norm(text),nm=norm(meta),best=null,score=-1;ROWS.forEach(function(o){var t=norm(title(o)),sc=0;if(t===nt)sc+=10;else if(nt&&t&&((nt.indexOf(t)>=0)||(t.indexOf(nt)>=0)))sc+=5;var hay=norm([country(o),pick(o,['source'],'')].join(' '));if(nm&&hay&&nm.split(' ').some(function(x){return x.length>3&&hay.indexOf(x)>=0}))sc+=2;if(sc>score){score=sc;best=o}});return score>=5?best:null}
 function openCustomer(btn){var host=document.getElementById('pc');if(!host)return false;var t=btn.querySelector('b'),m=btn.querySelector('small'),o=bestMatch(t?t.textContent:'',m?m.textContent:'');if(!o)return false;render(o,host,document.getElementById('pt'),function(){if(typeof window.openCard==='function')window.openCard('opps','Fırsatlar')});return true}
 // Keep the original list nodes so filters, open groups and controls survive Back.
+function sourceBrief(o){
+ var b=o.procurement_brief;if(!b)return '';
+ var h='';
+ if(b.review_scope)h+='<p>'+esc(b.review_scope)+'</p>';
+ var urls=[['Resmî ilan',b.source_url],['Şartname portalı',b.documents_url]];
+ urls.forEach(function(pair){if(typeof pair[1]==='string'&&/^https:\/\//i.test(pair[1]))h+='<div class="gbd-links"><a href="'+esc(pair[1])+'" target="_blank" rel="noopener">'+esc(pair[0])+'</a></div>'});
+ if(Array.isArray(b.lots)&&b.lots.length)h+='<details open><summary>Resmî kalemler · '+b.lots.length+'</summary><ol>'+b.lots.map(function(l){
+   var specs=[l.quantity&&'Miktar: '+l.quantity,l.deadline&&'Son tarih: '+l.deadline,(l.location||l.city)&&'Teslim: '+(l.location||l.city),l.budget&&'Kalem tahmini: '+l.budget].filter(Boolean);
+   return '<li><b>'+esc(l.id)+' · '+esc(l.product||l.description||'Kalem')+'</b>'+(l.original?'<p>Kaynak başlığı: '+esc(l.original)+'</p>':'')+(l.description&&l.description!==l.product?'<p>'+esc(l.description)+'</p>':'')+(specs.length?'<p>'+esc(specs.join(' · '))+'</p>':'')+'</li>';
+ }).join('')+'</ol></details>';
+ if(Array.isArray(b.source_items)&&b.source_items.length)h+='<details open><summary>Kaynak ürün satırları · '+b.source_items.length+'</summary><ul>'+b.source_items.map(function(l){return '<li>'+esc([l.product,l.quantity,l.unit].filter(Boolean).join(' · '))+'</li>'}).join('')+'</ul></details>';
+ if(Array.isArray(b.source_details)&&b.source_details.length)h+='<details><summary>Kaynak metni · özgün dil</summary><ul>'+b.source_details.map(function(d){return '<li>'+esc(d)+'</li>'}).join('')+'</ul></details>';
+ return h?section('Resmî ilan kapsamı',h):'';
+}
 function openAdminDossier(row,trigger,trusted){
  var host=document.getElementById('content'),titleHost=document.getElementById('title');if(!host||!titleHost||!row)return;
  var saved=document.createDocumentFragment(),titleText=titleHost.textContent,top=window.scrollY;

@@ -159,7 +159,10 @@ def demand_summary_tr(item):
     if detail and detail.lower()!=title.lower(): parts.append(detail)
     elif title: parts.append(title)
     if qty: parts.append("Miktar: "+qty)
-    if cat: parts.append("Kategori / ürün grubu: "+cat)
+    if cat:
+        # Classification codes identify a category, not a product specification.
+        if not re.fullmatch(r"(?:[\d;,./\s-]+)", cat):
+            parts.append("Kategori / ürün grubu: "+cat)
     return ". ".join(parts).strip() or "İlan kaynağında ayrıntılı talep açıklaması bulunmuyor."
 
 def is_tradeable_goods(item):
