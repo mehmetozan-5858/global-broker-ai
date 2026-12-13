@@ -13,7 +13,7 @@ const fixture=[
   try{
    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
    let mode='ok',reads=0,settle;
-   await page.addInitScript(()=>localStorage.setItem('gb_access_token','synthetic-fixture-only'));
+   await page.addInitScript(()=>{localStorage.setItem('gb_access_token','synthetic-fixture-only');localStorage.setItem('gb_customer_onboarding_v1','done')});
    await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
     if(u.pathname.endsWith('/rpc/my_broker_access'))return r.fulfill({json:{entitlement:{all_sectors:false,plan_id:'free',contact_credits_remaining:0},preferences:{selected_sectors:['electronics'],selected_countries:['MZ']}}});
