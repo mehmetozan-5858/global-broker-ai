@@ -61,3 +61,21 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         unknown = {'goods_status':'approved','sector_id':'machinery'}
         service = {'goods_status':'goods_candidate','export_goods_review':{'status':'service_candidate'},'sector_id':'machinery'}
         self.assertEqual(self.request(raw + [unknown, service], all_sectors=True)[1]['count'], 2)
+
+    def test_official_source_country_and_sector_examples_do_not_expand_entitlement(self):
+        power = {'id':'OP00485428', 'source':'WORLD_BANK', 'buyer-country':'Mozambique',
+                 'country_code':'', 'categories':['electrical_electronics'], 'sector_id':'furniture',
+                 'export_goods_review':{'status':'goods_candidate'},
+                 'field_evidence':{'product':{'value':'Supply of Various Electrical Materials for Distribution Networks: Cables; Wooden Poles',
+                                              'status':'source_backed','inferred':False}}}
+        med = {'id':'828133-2026', 'source':'TED', 'buyer-country':'CZE',
+               'country_code':'', 'categories':['medical'], 'sector_id':'medical',
+               'export_goods_review':{'status':'goods_candidate'}}
+        self.assertEqual([r['country_code'] for r in self.request([power,med], ['electronics'], ['MZ'])[1]['opportunities']], ['MZ'])
+        self.assertEqual([r['country_code'] for r in self.request([power,med], ['medical'], ['CZ'])[1]['opportunities']], ['CZ'])
+        self.assertEqual(self.request([power,med], ['furniture'], ['MZ'])[1]['count'], 0)
+        self.assertEqual(self.request([power,med], ['electronics'], ['CZ'])[1]['count'], 0)
+        self.assertEqual(self.request([power,med], ['electronics'], ['MZ'], active=False)[0], 403)
+        self.assertEqual(self.request([{**power,'buyer-country':'unknown'}], ['electronics'], ['MZ'])[1]['count'], 0)
+        product = {**power['field_evidence']['product'], 'inferred':True}
+        self.assertEqual(self.request([{**power,'field_evidence':{'product':product}}], ['electronics'], ['MZ'])[1]['count'], 0)
