@@ -12,17 +12,37 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Global Broker">
 <title>Global Broker Yönetici Uygulaması</title>
-<style>html,body{margin:0;width:100%;height:100%;background:#061725;color:#e8f0f6;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}#app{display:none;width:100%;height:100%;border:0;background:#061725}.gate{height:100%;display:grid;place-items:center;padding:24px}.gatebox{width:min(520px,100%);background:#0d2739;border:1px solid #24465d;border-radius:20px;padding:26px;box-shadow:0 20px 60px #0005}.brand{font-size:24px;font-weight:900}.brand span{color:#f3923c}.gate h1{font-size:22px;margin:20px 0 8px}.gate p{color:#aebfca;line-height:1.55}.gate a{display:inline-block;margin-top:12px;background:#f3923c;color:#071827;padding:11px 14px;border-radius:10px;text-decoration:none;font-weight:900}.bad{color:#ffb2b9!important}</style>
+<style>html,body{margin:0;width:100%;height:100%;background:#061725;color:#e8f0f6;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}#workspace{display:grid;grid-template-rows:minmax(0,1fr) auto;height:100%;height:100dvh}#workspace[hidden],#adminNav[hidden]{display:none}#app{display:block;width:100%;height:100%;min-height:0;border:0;background:#061725}
+#adminNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:3px 4px calc(3px + env(safe-area-inset-bottom));background:#071521;border-top:1px solid #24465d}
+#adminNav button{min-width:0;min-height:48px;padding:3px 0;border:0;border-radius:10px;background:transparent;color:#b7c9d8;font:inherit;font-size:11px;cursor:pointer;touch-action:manipulation}
+#adminNav button span{display:block;font-size:16px;line-height:1.1}
+#adminNav button[aria-current="page"]{background:#16324c;color:#9acaff}#adminNav button:focus-visible{outline:2px solid #9acaff;outline-offset:-2px}.gate{height:100%;display:grid;place-items:center;padding:24px}.gatebox{width:min(520px,100%);background:#0d2739;border:1px solid #24465d;border-radius:20px;padding:26px;box-shadow:0 20px 60px #0005}.brand{font-size:24px;font-weight:900}.brand span{color:#f3923c}.gate h1{font-size:22px;margin:20px 0 8px}.gate p{color:#aebfca;line-height:1.55}.gate a{display:inline-block;margin-top:12px;background:#f3923c;color:#071827;padding:11px 14px;border-radius:10px;text-decoration:none;font-weight:900}.bad{color:#ffb2b9!important}</style>
 </head>
 <body>
 <div id="gate" class="gate"><div class="gatebox"><div class="brand">GLOBAL <span>BROKER</span></div><h1>Yönetici doğrulaması</h1><p id="gateStatus">Supabase oturumu ve AAL2/MFA seviyesi doğrulanıyor…</p><a id="accountLink" href="/account?next=/app">Hesabım / Giriş</a></div></div>
+<main id="workspace" hidden>
 <iframe id="app" title="Global Broker Yönetici Uygulaması"></iframe>
+<nav id="adminNav" aria-label="Yönetici ana menüsü" hidden>
+<button type="button" data-view="home"><span aria-hidden="true">⌂</span>Ana Sayfa</button>
+<button type="button" data-view="markets"><span aria-hidden="true">◎</span>Pazarlar</button>
+<button type="button" data-view="opps"><span aria-hidden="true">◇</span>Fırsatlar</button>
+<button type="button" data-view="report"><span aria-hidden="true">▤</span>Rapor</button>
+<button type="button" data-view="settings"><span aria-hidden="true">⚙</span>Ayarlar</button>
+</nav>
+</main>
 <script>
 (function(){
   if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){});}
   var SB_URL='https://yhzdqrqzjruduohypvqf.supabase.co',SB_KEY='sb_publishable_fFtN0JmDBp8TP01lKJhTFQ_sx6mkt-w';
   var frame=document.getElementById('app'),gate=document.getElementById('gate'),status=document.getElementById('gateStatus'),accountLink=document.getElementById('accountLink');
-  function deny(text,href,label){status.textContent=text;status.classList.add('bad');frame.style.display='none';gate.style.display='grid';if(href)accountLink.href=href;if(label)accountLink.textContent=label;}
+  var workspace=document.getElementById('workspace'),nav=document.getElementById('adminNav'),views=Array.from(nav.querySelectorAll('button')),verified=false;
+  function active(key){views.forEach(function(button){if(button.dataset.view===key)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
+  views.forEach(function(button){button.addEventListener('click',function(){
+    if(!verified||nav.hidden)return;
+    var view=button.dataset.view,w=frame.contentWindow;
+    if(view==='home')w.goHome();else w.openTab(view);
+  })});
+  function deny(text,href,label){status.textContent=text;status.classList.add('bad');workspace.hidden=true;nav.hidden=true;gate.style.display='grid';if(href)accountLink.href=href;if(label)accountLink.textContent=label;}
   function decode(token){try{var p=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');while(p.length%4)p+='=';return JSON.parse(decodeURIComponent(escape(atob(p))));}catch(e){return {};}}
   async function api(path,token){var r=await fetch(SB_URL+path,{headers:{apikey:SB_KEY,Authorization:'Bearer '+token}});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
   async function authorize(){
@@ -33,11 +53,14 @@
       if(claims.aal!=='aal2'){location.replace('/security?next=/app');return;}
       var roles=await api('/rest/v1/user_roles?select=role&user_id=eq.'+encodeURIComponent(user.id),token);
       if(!Array.isArray(roles)||!roles.some(function(x){return x&&x.role==='admin';})){deny('Bu oturum yönetici yetkisine sahip değil.','/account','Hesabım');return;}
-      gate.style.display='none';frame.style.display='block';frame.src='/web/app.html?v=6';
+      verified=true;gate.style.display='none';workspace.hidden=false;frame.src='/web/app.html?v=admin-nav-1';
     }catch(e){deny('Yönetici oturumu doğrulanamadı. Lütfen yeniden giriş yapın.','/account?next=/app','Hesabım / Giriş');}
   }
   frame.addEventListener('load',function(){
-    var w=frame.contentWindow,d=frame.contentDocument;if(!w||!d)return;
+    if(!verified)return;
+    var w=frame.contentWindow,d=frame.contentDocument;
+    nav.hidden=true;
+    if(!w||!d||typeof w.openTab!=='function'||typeof w.goHome!=='function'||w.location.pathname!=='/web/app.html')return;
     var token=localStorage.getItem('gb_access_token')||'';
     var nativeFetch=w.fetch.bind(w);
     w.fetch=function(input,init){
@@ -50,10 +73,21 @@
       }
       return nativeFetch(input,init);
     };
-    var style=d.createElement('style');style.textContent='.brand{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:900!important;letter-spacing:-.03em!important}.brand span{color:#f3923c!important}.top{box-shadow:0 5px 22px rgba(0,0,0,.16)}.footerbar span{min-width:58px;padding:5px 7px;border-radius:10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.footerbar .on{background:rgba(88,161,255,.12)}';d.head.appendChild(style);
-    var bar=d.querySelector('.footerbar');if(bar){var tabs=[].slice.call(bar.querySelectorAll('span'));var keys=['home','markets','opps','report','settings'];tabs.forEach(function(t,i){t.setAttribute('role','button');t.setAttribute('tabindex','0');t.dataset.key=keys[i]||'';t.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();t.click();}})});function active(k){tabs.forEach(function(t){var on=t.dataset.key===k;t.classList.toggle('on',on);t.setAttribute('aria-current',on?'page':'false')})}var gh=w.goHome;if(typeof gh==='function')w.goHome=function(){gh();active('home');w.scrollTo(0,0)};var ot=w.openTab;if(typeof ot==='function')w.openTab=function(k){ot(k);active(k);w.scrollTo(0,0)};active('home')}
+    var style=d.createElement('style');style.textContent='.brand{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:900!important;letter-spacing:-.03em!important}.brand span{color:#f3923c!important}.top{box-shadow:0 5px 22px rgba(0,0,0,.16)}.footerbar{display:none!important}';d.head.appendChild(style);
+    var goHome=w.goHome,openTab=w.openTab;
+    w.__GB_SHELL_TABS=true;
+    w.goHome=function(){goHome();active('home');w.scrollTo(0,0)};
+    w.openTab=function(key){
+      if(key==='markets'&&typeof w.__GB_PREMIUM_MARKETS==='function'){
+        if(!w.__GB_PREMIUM_MARKETS())openTab(key);
+      }else if(key==='opps'&&w.__GB_BUSINESS_READY&&typeof w.__GB_BUSINESS_READY.render==='function')w.__GB_BUSINESS_READY.render();
+      else openTab(key);
+      active(key==='ceo'?'report':views.some(function(b){return b.dataset.view===key})?key:'opps');
+      w.scrollTo(0,0);
+    };
+    active('home');nav.hidden=false;
     if(typeof w.load==='function')w.load();
-    ['/web/operational-panels.js','/web/opportunity-readiness.js','/web/opportunity-dossier.js','/web/ceo-priority.js','/web/today-tasks.js','/web/task-center.js','/web/system-health.js','/web/markets-premium-v2.js','/web/business-ready-opportunities.js'].forEach(function(src){var s=d.createElement('script');s.src=src+'?v=6';s.async=false;d.body.appendChild(s);});
+    ['/web/operational-panels.js','/web/opportunity-readiness.js','/web/opportunity-dossier.js','/web/ceo-priority.js','/web/today-tasks.js','/web/task-center.js','/web/system-health.js','/web/markets-premium-v2.js','/web/business-ready-opportunities.js'].forEach(function(src){var s=d.createElement('script');s.src=src+'?v=admin-nav-1';s.async=false;d.body.appendChild(s);});
   });
   authorize();
 })();
