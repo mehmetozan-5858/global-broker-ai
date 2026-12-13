@@ -1,3 +1,4 @@
+from src.procurement_brief import build_procurement_brief
 from http.server import BaseHTTPRequestHandler
 import json
 import os
@@ -119,7 +120,7 @@ class handler(BaseHTTPRequestHandler):
             review = row.get("export_goods_review") or {}
             if review and review.get("status") not in (None, "", "goods_candidate"):
                 continue
-            rows.append(row)
+            rows.append({**row, "procurement_brief": build_procurement_brief(row)})
             if len(rows) >= 500:
                 break
 

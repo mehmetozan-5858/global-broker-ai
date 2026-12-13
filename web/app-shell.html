@@ -53,7 +53,7 @@
       if(claims.aal!=='aal2'){location.replace('/security?next=/app');return;}
       var roles=await api('/rest/v1/user_roles?select=role&user_id=eq.'+encodeURIComponent(user.id),token);
       if(!Array.isArray(roles)||!roles.some(function(x){return x&&x.role==='admin';})){deny('Bu oturum yönetici yetkisine sahip değil.','/account','Hesabım');return;}
-      verified=true;gate.style.display='none';workspace.hidden=false;frame.src='/web/app.html?v=admin-drill-1';
+      verified=true;gate.style.display='none';workspace.hidden=false;frame.src='/web/app.html?v=admin-brief-1';
     }catch(e){deny('Yönetici oturumu doğrulanamadı. Lütfen yeniden giriş yapın.','/account?next=/app','Hesabım / Giriş');}
   }
   frame.addEventListener('load',function(){
@@ -87,7 +87,7 @@
     };
     active('home');nav.hidden=false;
     if(typeof w.load==='function')w.load();
-    ['/web/operational-panels.js','/web/opportunity-readiness.js','/web/opportunity-dossier.js','/web/ceo-priority.js','/web/today-tasks.js','/web/task-center.js','/web/system-health.js','/web/markets-premium-v2.js','/web/business-ready-opportunities.js'].forEach(function(src){var s=d.createElement('script');s.src=src+'?v=admin-drill-1';s.async=false;d.body.appendChild(s);});
+    ['/web/operational-panels.js','/web/opportunity-readiness.js','/web/opportunity-dossier.js','/web/ceo-priority.js','/web/today-tasks.js','/web/task-center.js','/web/system-health.js','/web/markets-premium-v2.js','/web/business-ready-opportunities.js'].forEach(function(src){var s=d.createElement('script');s.src=src+'?v=admin-brief-1';s.async=false;d.body.appendChild(s);});
   });
   authorize();
 })();
