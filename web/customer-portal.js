@@ -16,7 +16,7 @@ async function loadRequests(){var rows=await rpc('my_introduction_requests',{});
 function txt(v){return v==null?'':String(v).trim()}
 function htmlText(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function safe(v,fallback){var s=txt(v);return s||fallback}
-function product(o){return safe(o.product_detail||o.product_name,'Ürün bilgisi kaynakta henüz netleşmedi')}
+function product(o){return safe(o.product_detail||o.public_product_detail||o.product_name,'Ürün bilgisi kaynakta henüz netleşmedi')}
 function country(o){return safe(o.country||o.country_code,'Ülke bilgisi kaynakta henüz netleşmedi')}
 function quantity(o){return o.lot_selection_required===true?'Kalem kapsamı inceleme bekliyor':safe(o.approx_quantity,'Miktar kaynakta belirtilmemiş')}
 function sourceReview(o){return {official_notice_read:'Ayrıntılı resmî ilan metni okundu',source_text_read:'Kaynak metni okundu',pending:'Kaynak okuması doğrulanamadı'}[o.source_text_status]||'Kaynak okuması doğrulanamadı'}
