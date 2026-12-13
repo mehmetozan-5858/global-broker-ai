@@ -1,6 +1,6 @@
 from __future__ import annotations
 # Shadow scan trigger: SAM-enabled validation.
-import json, os, re, urllib.request, urllib.parse
+import json, os, re, sys, urllib.request, urllib.parse
 try:
     from src.opportunity_quality import assess
 except ModuleNotFoundError:
@@ -10,6 +10,8 @@ if __package__:
 else:
     from exportable_goods import classify as classify_exportable_goods
 from src.ted_search_fields import apply_search_fields
+from src.regional_tender_feeds import MAX_TRACKED_PER_SOURCE, scan as scan_regional_sources
+from src.find_a_tender import scan as scan_find_a_tender
 from datetime import date, timedelta
 from urllib.error import HTTPError
 
@@ -323,10 +325,20 @@ def public_market_feeds():
       {"region":"Orta Doğu","country":"United Arab Emirates","name":"UAE Federal Digital Procurement","url":"https://mof.gov.ae/en/public-finance/government-procurement/digital-procurement-platform/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"China Government Procurement","url":"https://www.ccgp.gov.cn/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"National Public Resources Trading Platform","url":"https://www.ggzy.gov.cn/","mode":"official_portal","scale":"large_priority"},
+      {"region":"Avrupa","country":"United Kingdom","name":"UK Find a Tender","url":"https://www.find-tender.service.gov.uk/","mode":"official_portal","scale":"large_priority"},
       {"region":"ABD / Kuzey Amerika","country":"United States","name":"SAM.gov Contract Opportunities","url":"https://sam.gov/opportunities","mode":"official_portal","scale":"large_priority"},
-      {"region":"ABD / Kuzey Amerika","country":"Canada","name":"CanadaBuys","url":"https://canadabuys.canada.ca/","mode":"official_portal","scale":"large_priority"},
+      {"region":"ABD / Kuzey Amerika","country":"Canada","name":"CanadaBuys","url":"https://canadabuys.canada.ca/","mode":"scheduled_open_data","scale":"large_priority"},
       {"region":"Asya-Pasifik","country":"India","name":"India CPPP","url":"https://eprocure.gov.in/eprocure/app","mode":"official_portal","scale":"large_priority"},
       {"region":"Asya-Pasifik","country":"Singapore","name":"GeBIZ","url":"https://www.gebiz.gov.sg/","mode":"official_portal","scale":"large_priority"},
+      {"region":"Okyanusya","country":"Australia","name":"AusTender","url":"https://www.tenders.gov.au/Atm/List","mode":"scheduled_public_list","scale":"large_priority"},
+      {"region":"Küresel","country":None,"name":"UN Comtrade","url":"https://comtradeplus.un.org/en/trade-statistics","mode":"market_statistics_review_pending"},
+      {"region":"Uluslararası","country":None,"name":"Enterprise Europe Network","url":"https://een.ec.europa.eu/partnering-opportunities","mode":"private_sector_source_review_pending"},
+      {"region":"Küresel","country":None,"name":"Open Contracting Data Registry","url":"https://data.open-contracting.org/en/search/","mode":"source_directory"},
+      {"region":"Küresel","country":None,"name":"UN Global Marketplace","url":"https://www.ungm.org/Public/Notice/","mode":"api_authorization_required"},
+      {"region":"Asya-Pasifik","country":None,"name":"Asian Development Bank","url":"https://www.adb.org/business/opportunities-outreach","mode":"source_review_pending"},
+      {"region":"Afrika","country":None,"name":"African Development Bank","url":"https://www.afdb.org/en/rss-feeds","mode":"source_review_pending"},
+      {"region":"Latin Amerika / Karayipler","country":None,"name":"Inter-American Development Bank","url":"https://www.iadb.org/en/how-we-can-work-together/procurement/procurement-projects/procurement-notices","mode":"source_review_pending"},
+      {"region":"Latin Amerika","country":"Brazil","name":"PNCP","url":"https://www.gov.br/pncp/pt-br/","mode":"source_review_pending"},
       {"region":"Afrika","country":"South Africa","name":"South Africa eTenders","url":"https://www.etenders.gov.za/","mode":"official_portal","scale":"large_priority"},
       {"region":"Afrika","country":"Kenya","name":"Kenya PPIP","url":"https://tenders.go.ke/","mode":"official_portal","scale":"large_priority"},
       {"region":"Afrika","country":"Morocco","name":"Morocco Public Procurement","url":"https://www.marchespublics.gov.ma/","mode":"official_portal","scale":"large_priority"}
@@ -453,6 +465,35 @@ def main():
             goods_out.append(item)
     out=goods_out
 
+    regional_status = {}
+    regional_sources = scan_regional_sources()
+    uk_rows, uk_status = scan_find_a_tender()
+    regional_sources["UK_FIND_A_TENDER"] = (uk_rows, uk_status["status"])
+    for source, (rows, status) in regional_sources.items():
+        candidates = []
+        for item in rows:
+            if not is_tradeable_goods(item):
+                continue
+            item["mode"] = "shadow"
+            item["title_tr"] = item["title_original"]
+            item["detail_tr"] = item["detail_original"]
+            item["market_region"] = market_region(item["buyer-country"])
+            item["buyer_verified"] = False
+            item["categories"] = categories(item["detail_original"])
+            item["deal_score"] = score(item)
+            item["export_goods_review"] = classify_exportable_goods(item)
+            if item["export_goods_review"].get("status") == "goods_candidate":
+                candidates.append(item)
+        candidates.sort(key=lambda item: (item.get("source_updated_at", ""), item["id"]), reverse=True)
+        scheduled = candidates[:MAX_TRACKED_PER_SOURCE]
+        out.extend(scheduled)
+        regional_status[source] = {
+            "status": status, "source_candidates": len(rows),
+            "goods_candidates": len(candidates), "sent_to_pipeline": len(scheduled),
+            "candidate_limit_reached": len(candidates) > len(scheduled),
+        }
+    print(f"REGIONAL_TENDER_SCAN {json.dumps(regional_status)}", file=sys.stderr)
+
     # Commercial scale gate: Global Broker focuses on material transactions, not small jobs.
     scaled=[]
     for item in out:
@@ -535,7 +576,8 @@ def main():
         "scope":"ALL_GLOBAL_PRODUCTS",
         "count":len(out),
         "opportunities":out,
-        "market_sources":public_market_feeds()
+        "market_sources":public_market_feeds(),
+        "regional_tender_scan":regional_status
     },ensure_ascii=False,indent=2))
 
 if __name__=="__main__":
