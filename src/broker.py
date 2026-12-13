@@ -1,6 +1,6 @@
 from __future__ import annotations
 # Shadow scan trigger: SAM-enabled validation.
-import json, os, re, urllib.request, urllib.parse
+import json, os, re, sys, urllib.request, urllib.parse
 try:
     from src.opportunity_quality import assess
 except ModuleNotFoundError:
@@ -10,6 +10,7 @@ if __package__:
 else:
     from exportable_goods import classify as classify_exportable_goods
 from src.ted_search_fields import apply_search_fields
+from src.find_a_tender import scan as scan_find_a_tender
 from datetime import date, timedelta
 from urllib.error import HTTPError
 
@@ -323,6 +324,7 @@ def public_market_feeds():
       {"region":"Orta Doğu","country":"United Arab Emirates","name":"UAE Federal Digital Procurement","url":"https://mof.gov.ae/en/public-finance/government-procurement/digital-procurement-platform/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"China Government Procurement","url":"https://www.ccgp.gov.cn/","mode":"official_portal","scale":"large_priority"},
       {"region":"Çin / Doğu Asya","country":"China","name":"National Public Resources Trading Platform","url":"https://www.ggzy.gov.cn/","mode":"official_portal","scale":"large_priority"},
+      {"region":"Avrupa","country":"United Kingdom","name":"UK Find a Tender","url":"https://www.find-tender.service.gov.uk/","mode":"official_portal","scale":"large_priority"},
       {"region":"ABD / Kuzey Amerika","country":"United States","name":"SAM.gov Contract Opportunities","url":"https://sam.gov/opportunities","mode":"official_portal","scale":"large_priority"},
       {"region":"ABD / Kuzey Amerika","country":"Canada","name":"CanadaBuys","url":"https://canadabuys.canada.ca/","mode":"official_portal","scale":"large_priority"},
       {"region":"Asya-Pasifik","country":"India","name":"India CPPP","url":"https://eprocure.gov.in/eprocure/app","mode":"official_portal","scale":"large_priority"},
@@ -443,6 +445,19 @@ def main():
         except Exception:
             continue
 
+    uk_rows, uk_source_status = scan_find_a_tender()
+    print(f"FIND_A_TENDER_SCAN {json.dumps(uk_source_status)}", file=sys.stderr)
+    for item in uk_rows:
+        item["mode"] = "shadow"
+        item["title_tr"] = item["title_original"]
+        item["detail_tr"] = item["detail_original"]
+        item["market_region"] = market_region(item["buyer-country"])
+        item["buyer_verified"] = False
+        item["categories"] = categories(item["detail_original"])
+        item["deal_score"] = score(item)
+        item["export_goods_review"] = classify_exportable_goods(item)
+        out.append(item)
+
     # Global Broker is a physical-goods brokerage engine: keep opportunities
     # where a product can be sourced, bought and resold/brokered. Exclude pure
     # services, consultancy and construction works from the commercial radar.
@@ -535,7 +550,8 @@ def main():
         "scope":"ALL_GLOBAL_PRODUCTS",
         "count":len(out),
         "opportunities":out,
-        "market_sources":public_market_feeds()
+        "market_sources":public_market_feeds(),
+        "find_a_tender_scan":uk_source_status
     },ensure_ascii=False,indent=2))
 
 if __name__=="__main__":
