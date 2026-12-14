@@ -11,7 +11,9 @@ function regionOf(row){return regions.indexOf(row.market_region)>=0?row.market_r
 function placePanel(panel){
   var cards=document.getElementById('cards'),slot=document.getElementById('pc');
   if(currentView!=='home'&&slot){slot.textContent='';slot.appendChild(panel)}
-  else if(cards)cards.parentNode.insertBefore(panel,cards);
+  else if(panel.className.indexOf('cp-first-sector')!==-1&&document.querySelector('.hero')){
+    var hero=document.querySelector('.hero');hero.parentNode.insertBefore(panel,hero);
+  }else if(cards)cards.parentNode.insertBefore(panel,cards);
 }
 function showFeed(view){
   var changed=currentView!==view;
@@ -184,8 +186,54 @@ function mount(rows){
   [query,countrySel,qualitySel].forEach(function(el){el.addEventListener(el===query?'input':'change',function(){page=0;render()})});render();
 }
 
-function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-scope{margin-top:11px;border:1px solid #355978;border-radius:10px}.cp-scope summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px;color:#fff;font-weight:750}.cp-scope-body{padding:10px 12px;border-top:1px solid #355978}.cp-scope-body .cp-fact{padding:4px 0}.cp-scope-items{padding-left:24px}.cp-scope-items li{margin:7px 0;overflow-wrap:anywhere}.cp-scope-items small{display:block;color:#bbced8}.cp-scope-page{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:12px;padding:8px}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access[hidden]{display:none}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
+function style(){if(document.getElementById('cp-style'))return;var css=document.createElement('style');css.id='cp-style';css.textContent='.cp-panel{margin:12px 14px 26px;padding:22px;border:1px solid #24465d;border-radius:18px;background:linear-gradient(145deg,#0c2b3e,#0a2030);box-shadow:0 16px 40px #0003}.cp-stats-paused{display:none!important}.cp-first-sector h2{margin:0 0 8px}.cp-first-sector label{display:block;font-weight:750}.cp-first-sector select{display:block;width:100%;max-width:460px;box-sizing:border-box;min-height:44px;margin:7px 0 12px;padding:8px;color:white;background:#071b29;border:1px solid #476b88;border-radius:9px;font:inherit}.cp-first-sector .cp-unlock{min-height:44px}.cp-first-sector [role=status]:empty{display:none}.cp-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.cp-head small{color:#f3bd67;letter-spacing:.12em;font-weight:800}.cp-scope{margin-top:11px;border:1px solid #355978;border-radius:10px}.cp-scope summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px;color:#fff;font-weight:750}.cp-scope-body{padding:10px 12px;border-top:1px solid #355978}.cp-scope-body .cp-fact{padding:4px 0}.cp-scope-items{padding-left:24px}.cp-scope-items li{margin:7px 0;overflow-wrap:anywhere}.cp-scope-items small{display:block;color:#bbced8}.cp-scope-page{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:12px;padding:8px}.cp-head h2{margin:5px 0 6px;font-size:25px}.cp-head p{margin:0;color:#b8c9d4;max-width:760px;line-height:1.45}.cp-count{background:#173d55;border:1px solid #38627b;border-radius:999px;padding:8px 12px;font-weight:800;white-space:nowrap}.cp-access{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:15px 0 0;padding:10px 12px;border-radius:10px;background:#102f43;color:#bcd0db;font-size:12px}.cp-access[hidden]{display:none}.cp-access a{color:#8bc8ff;text-decoration:none}.cp-help{margin:10px 0 0;padding:11px 12px;border-radius:10px;border:1px solid #34576c;background:#0b2435;color:#b8c9d4;font-size:12px;line-height:1.5}.cp-help b{color:#fff}.cp-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:18px 0}.cp-filters label{font-size:11px;color:#b8c9d4;font-weight:700}.cp-filters input,.cp-filters select{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #3b6077;background:#071b29;color:#fff;font:inherit}.cp-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;max-height:720px;overflow:auto}.cp-card{border:1px solid #2e5268;background:#0a2234;border-radius:14px;padding:15px}.cp-card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.cp-card h3{margin:0;font-size:16px;line-height:1.35}.cp-badge{font-size:10px;padding:5px 8px;border-radius:999px;background:#154938;color:#aef0c9;white-space:nowrap}.cp-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;margin-top:13px}.cp-key{display:block;color:#8fa8b8;font-size:10px}.cp-fact strong{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere}.cp-missing{color:#f5c877}.cp-foot{border-top:1px solid #26475c;margin-top:12px;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#9fb4c1}.cp-unlock{border:1px solid #d2a24d;background:#d2a24d;color:#071827;border-radius:9px;padding:8px 10px;font-weight:850;cursor:pointer}.cp-unlock:disabled{opacity:.65;cursor:default}.cp-contact-msg,.cp-intro-status{margin-top:9px;color:#efc675;font-size:11px;line-height:1.45}.cp-intro-status{padding:10px;background:#0b2a24;border:1px solid #285e4d;border-radius:9px;color:#aee7c6}.cp-empty{grid-column:1/-1;padding:20px;border:1px dashed #3b6077;border-radius:12px;color:#b8c9d4;line-height:1.55}.cp-empty b{color:#fff}@media(max-width:820px){.cp-filters{grid-template-columns:1fr 1fr}}@media(max-width:700px){.cp-panel{margin-left:8px;margin-right:8px;padding:16px}.cp-head{display:block}.cp-count{display:inline-block;margin-top:12px}.cp-access{align-items:flex-start;flex-direction:column}.cp-filters{grid-template-columns:1fr}.cp-results{grid-template-columns:1fr;max-height:none}.cp-facts{grid-template-columns:1fr 1fr}}';document.head.appendChild(css)}
 
+function needsFirstSector(state){
+  var e=state.entitlement,p=state.preferences||{};
+  return e.all_sectors!==true&&!(Array.isArray(p.selected_sectors)&&p.selected_sectors.length);
+}
+function setHeadlineStats(visible){
+  if(!window.GBCustomerView)return;
+  var stats=document.querySelector('.stats');
+  if(stats)stats.classList.toggle('cp-stats-paused',!visible);
+}
+function firstSector(){
+  var clusters=(pricing()||{}).sectorClusters||{},limit=Number(entitlement().sector_limit);
+  if(!Number.isFinite(limit)||limit<1||!Object.keys(clusters).length){loadState('access');return}
+  var old=document.getElementById('customerSearch');if(old)old.remove();
+  var panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel cp-first-sector';
+  var top=document.createElement('h2');top.textContent='Fırsatları görmek için sektörünü seç';panel.appendChild(top);
+  var note=document.createElement('p');note.textContent='Bir sektör seçip kaydet. İlanlar bu ekranda açılır; bunun için ödeme veya tanıştırma kredisi gerekmez.';panel.appendChild(note);
+  var form=document.createElement('form');panel.appendChild(form);
+  var label=document.createElement('label');label.textContent='Sektör';form.appendChild(label);
+  var select=document.createElement('select');select.required=true;label.appendChild(select);
+  option(select,'','Sektör seçin');
+  Object.keys(clusters).forEach(function(id){option(select,id,clusters[id].name)});
+  var submit=document.createElement('button');submit.type='submit';submit.className='cp-unlock';submit.textContent='Kaydet ve ilanları göster';form.appendChild(submit);
+  var status=document.createElement('p');status.setAttribute('role','status');form.appendChild(status);
+  var busy=false;
+  form.addEventListener('submit',async function(ev){
+    ev.preventDefault();
+    var id=select.value;
+    if(busy||!id||!Object.prototype.hasOwnProperty.call(clusters,id))return;
+    busy=true;submit.disabled=true;select.disabled=true;status.textContent='Sektör kaydediliyor…';
+    try{
+      var fresh=await loadAccess();
+      if(!fresh||!fresh.entitlement||fresh.entitlement.active===false)throw {status:403};
+      if(needsFirstSector(fresh)){
+        if(Number(fresh.entitlement.sector_limit)<1)throw {status:403};
+        var countries=(fresh.preferences||{}).selected_countries;
+        var saved=await rpc('set_customer_preferences',{p_sectors:[id],p_countries:Array.isArray(countries)?countries:[]});
+        if(!saved||saved.ok!==true)throw new Error('save');
+      }
+      await loadPortal();
+    }catch(error){
+      if(error&&error.status===401){loadState('auth');return}
+      status.textContent='Seçim kaydedilemedi. Biraz sonra yeniden dene.';
+    }finally{busy=false;submit.disabled=false;select.disabled=false}
+  });
+  installPanel(panel);
+}
 function loadState(kind){
   var cards=document.getElementById('cards');if(!cards)return;marketList=null;resetFilters=null;
   var old=document.getElementById('customerSearch');if(old)old.remove();
@@ -198,15 +246,17 @@ function loadState(kind){
   installPanel(panel);
 }
 async function loadPortal(){
-  if(loading)return;loading=true;requestState={};loadState('loading');
+  if(loading)return;loading=true;requestState={};setHeadlineStats(false);loadState('loading');
   try{
     if(!token())throw {status:401};
     var results=await Promise.all([loadAccess(),loadRequests().catch(function(){requestState={};return {}})]);
     accessState=results[0];if(!accessState||!accessState.entitlement||typeof accessState.entitlement!=='object'||Array.isArray(accessState.entitlement))throw new Error('access');
+    if(accessState.entitlement.active===false)throw {status:403};
+    if(needsFirstSector(accessState)){firstSector();return}
     var feed=await readJSON('/data/latest-opportunities.json?t='+Date.now(),{cache:'no-store'});
     if(!feed.ok)throw {status:feed.status};
     if(!feed.data||!Array.isArray(feed.data.opportunities)||feed.data.opportunities.some(function(row){return !row||typeof row!=='object'||Array.isArray(row)}))throw new Error('feed');
-    mount(feed.data.opportunities);
+    mount(feed.data.opportunities);setHeadlineStats(true);
   }catch(error){var status=error&&error.status;loadState(status===401?'auth':status===403?'access':status===429?'limited':'unavailable')}
   finally{loading=false}
 }

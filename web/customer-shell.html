@@ -32,7 +32,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
         tab.setAttribute('tabindex','0');
         tab.setAttribute('data-tab',map[i]||'');
         tab.style.cursor='pointer';
-        tab.style.minWidth='56px';
+        tab.style.minWidth='0';
         tab.style.padding='4px 7px';
         tab.style.borderRadius='10px';
         tab.style.transition='background .15s,color .15s';
@@ -53,7 +53,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
     }
 
     var style=d.createElement('style');
-    style.textContent='nav span{touch-action:manipulation;-webkit-tap-highlight-color:transparent} nav span:active{transform:scale(.97)} .panel{scroll-margin-top:8px}.brand{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:900!important;letter-spacing:-.03em!important}.brand span{color:#f3923c!important}';
+    style.textContent='nav{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px} nav span{min-width:0;box-sizing:border-box;padding-inline:2px!important;touch-action:manipulation;-webkit-tap-highlight-color:transparent} nav span:active{transform:scale(.97)} .panel{scroll-margin-top:8px}.brand{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;font-weight:900!important;letter-spacing:-.03em!important}.brand span{color:#f3923c!important}';
     d.head.appendChild(style);
 
     // Müşteri portalı yalnız müşteri tarafı modüllerini yükler.
@@ -61,7 +61,7 @@ html,body{margin:0;width:100%;height:100%;background:#061725;overflow:hidden}
     addScript(d,'/web/secure-feed-bridge.js').onload=function(){
       addScript(d,'/web/introduction-bridge.js').onload=function(){
         addScript(d,'/web/pricing-policy.js').onload=function(){
-          addScript(d,'/web/customer-portal.js?v=customer-scope-1');
+          addScript(d,'/web/customer-portal.js?v=first-sector-1');
           addScript(d,'/web/customer-truth-label.js');
           addScript(d,'/web/customer-guidance.js');
           addScript(d,'/web/customer-onboarding.js');
