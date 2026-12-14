@@ -51,3 +51,17 @@ test('published product detail is displayed and searchable in customer cards',as
  query.value='CPV-123';query.input();
  assert.equal(h.ids.get('cpCount').textContent,'1 fırsat');
 });
+
+test('filter zero shows the account total and can be reset', async () => {
+ const h = harness({status: 200, payload: {opportunities: [
+  {goods_status: 'goods_candidate', product_name: 'Pompa'}
+ ]}});
+ await flush();
+ const query = h.ids.get('cpQuery');
+ query.value = 'vana';
+ query.input();
+ assert.equal(h.ids.get('cpCount').textContent, '0 fırsat');
+ assert.ok(h.all.some(node => node.innerHTML?.includes('Hesap kapsamınızda 1 fırsat var.')));
+ h.all.find(node => node.textContent === 'Filtreleri temizle').onclick();
+ assert.equal(h.ids.get('cpCount').textContent, '1 fırsat');
+});
