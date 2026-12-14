@@ -6,6 +6,7 @@ on:
       - fix/ted-waf-challenge-classification-20261030
       - feat/verified-brokerage-pipeline
       - feat/broker-ceo-sales-current-main
+      - integration/portfolio-verified-20261108
       - main
     paths:
       - 'src/**'
