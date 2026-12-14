@@ -205,8 +205,8 @@ function firstSector(){
   var top=document.createElement('h2');top.textContent='Fırsatları görmek için sektörünü seç';panel.appendChild(top);
   var note=document.createElement('p');note.textContent='Bir sektör seçip kaydet. İlanlar bu ekranda açılır; bunun için ödeme veya tanıştırma kredisi gerekmez.';panel.appendChild(note);
   var form=document.createElement('form');panel.appendChild(form);
-  var label=document.createElement('label');label.textContent='Sektör';form.appendChild(label);
-  var select=document.createElement('select');select.required=true;label.appendChild(select);
+  var label=document.createElement('label');label.textContent='Sektör';label.htmlFor='gbFirstSector';form.appendChild(label);
+  var select=document.createElement('select');select.required=true;select.id='gbFirstSector';form.appendChild(select);
   option(select,'','Sektör seçin');
   Object.keys(clusters).forEach(function(id){option(select,id,clusters[id].name)});
   var submit=document.createElement('button');submit.type='submit';submit.className='cp-unlock';submit.textContent='Kaydet ve ilanları göster';form.appendChild(submit);
