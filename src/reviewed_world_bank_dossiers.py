@@ -1,0 +1,101 @@
+"""Reviewed facts only; never source URLs, raw text, or contracting-party contacts."""
+from copy import deepcopy
+
+# OP00485428 v1, RFB MZ-EDM-573039-GO-RFB. Bidding document section VII,
+# printed pp. 96–106. Quantities are order lines, not supplier qualification minima.
+_LOCATIONS = (
+    "Maputo şehri", "Maputo ili", "Sofala", "Manica", "Tete",
+    "Zambezia", "Nampula", "Niassa", "Cabo Delgado",
+)
+_LINE_GROUPS = (
+    (1, "6,6 m ahşap direk · üst çap en az 100 mm", "adet", 3,
+     ((2, 10000), (3, 10000), (4, 10000), (5, 10000), (6, 10000), (7, 10000))),
+    (1, "12 m ahşap direk · üst çap en az 220 mm", "adet", 3,
+     ((0, 55), (1, 40), (2, 27), (3, 67), (4, 40), (6, 40), (7, 40))),
+    (2, "2×10 mm² havai demet kablo", "km", 3,
+     ((0, 400), (2, 400), (3, 400), (4, 400), (5, 400), (6, 400), (7, 400), (8, 1451))),
+    (2, "4×50+25 mm² havai demet kablo", "km", 3,
+     ((0, 71), (1, 41), (2, 71), (3, 55), (4, 56), (6, 61), (7, 61), (8, 118))),
+    (3, "Tek fazlı ön ödemeli PLC split sayaç", "adet", 3,
+     ((0, 10000), (2, 10000), (3, 10000), (4, 10000), (5, 10000), (6, 10000), (7, 10000), (8, 31804))),
+    (3, "Hazır bağlantı panosu", "adet", 3,
+     ((2, 10000), (3, 10000), (4, 10000), (5, 10000), (6, 10000), (7, 10000), (8, 32015))),
+    (3, "İki çıkışlı direk üstü bağlantı kutusu", "adet", 3,
+     ((0, 5000), (2, 5000), (3, 5000), (4, 5000), (5, 5000), (6, 5000), (7, 5000), (8, 5393))),
+    (3, "Alçak gerilim dağıtım panosu", "adet", 3,
+     ((0, 55), (1, 40), (2, 27), (3, 61), (4, 40), (6, 10), (7, 25))),
+    (4, "PC2 izolasyon delici konnektör · 25–95 / 10–50 mm²", "adet", 3,
+     ((0, 16483), (2, 6483), (3, 16483), (4, 16483), (5, 6483), (6, 16483), (7, 16483))),
+    (4, "ABC gergi kelepçesi · 2×(10–25 mm²)", "adet", 3,
+     ((0, 20000), (2, 20000), (3, 20000), (4, 20000), (5, 20000), (6, 20000), (7, 20000), (8, 53782))),
+    (5, "Üç fazlı 75 kVA dağıtım transformatörü · 33/0,4 kV", "adet", 4,
+     ((0, 51), (1, 34), (3, 18), (4, 35), (6, 30), (7, 33))),
+    (5, "Üç fazlı 75 kVA dağıtım transformatörü · 22/0,4 kV", "adet", 4,
+     ((2, 26),)),
+)
+_SCHEDULE_CONFLICTS = {5: 63215, 8: 95376, 11: 21}
+
+
+def _format(amount):
+    return f"{amount:,}".replace(",", ".")
+
+
+def _mozambique():
+    groups = []
+    for pos, (lot, product, unit, first_month, lines) in enumerate(_LINE_GROUPS):
+        total = _format(sum(qty for _, qty in lines))
+        schedule = _SCHEDULE_CONFLICTS.get(pos)
+        item = {
+            "index": pos + 1, "lot": lot, "product": product,
+            "delivery_window": f"{first_month}–5 ay",
+            "source_page": {
+                0: "96", 1: "96–97", 2: "98", 3: "98–99", 4: "100", 5: "100–101",
+                6: "101", 7: "102", 8: "104", 9: "104–105", 10: "106", 11: "106",
+            }[pos],
+            "delivery_lines": [
+                {"place": _LOCATIONS[place], "quantity": f"{_format(qty)} {unit}"}
+                for place, qty in lines
+            ],
+        }
+        if schedule is None:
+            item["quantity"] = f"{total} {unit}"
+        else:
+            item["conflict"] = (
+                f"Ürün tablosu {total} {unit}; teslim programı {_format(schedule)} {unit}. "
+                "Teklif vermeden önce güncel şartnameden teyit edilmeli."
+            )
+        groups.append(item)
+    return {
+        "title": "Elektrik dağıtım şebekesi malzemeleri",
+        "basis": "reviewed_bidding_schedule",
+        "item_kind": "scope_groups",
+        "deadline": "27 Ocak 2027, 14.00 (Maputo, UTC+2)",
+        "delivery_summary": "Kaleme göre Maputo ve diğer iller; 3–5 ay. Yer ve miktar dağılımı ayrıntıda.",
+        "total_estimate": "14.260.000 USD (ihalenin toplam tahmini; lot fiyatı değil)",
+        "scope_summary": "5 lot · 81 ürün/teslim yeri satırı · 3 miktar farkı",
+        "submission": "Teklif Maputo’da fiziken teslim edilir; elektronik teklif kabul edilmiyor.",
+        "review_note": "Miktarlar şartnamedeki ürün tablosundan. Fark olan üç kalemde her iki rakam ayrı gösterilir. Fabrika kabul testi her lotta ayrıca listelenmiş. Güncel ekler teklif öncesi yeniden kontrol edilmeli.",
+        "items": groups,
+    }
+
+
+# Official award OP00453696 matches the original call OP00452338 on project
+# P180742, procurement reference TZ-PO-RALG-524278-GO-RFQ and contract 56/2025/2026/G/110.
+_TANZANIA = {
+    "title": "Proje ofisi için bilişim ve çevrim içi toplantı ekipmanı",
+    "basis": "reviewed_award",
+    "item_kind": "scope_groups",
+    "scope_summary": "Sonuç yayımlandı; yeni teklif alınmıyor.",
+    "review_note": "Resmî çağrı metni 30 Nisan 2026’yı veriyor; aynı alımın sonucunun yayımlanmış olması nedeniyle özet kayıttaki 2027 tarihi aktif son tarih olarak kullanılmaz.",
+    "signed_value": "199.061.280 TZS (imzalanan sözleşme bedeli)",
+    "items": [{"index": 1, "product": "Bilişim ekipmanı"}, {"index": 2, "product": "Çevrim içi toplantı ekipmanı"}],
+}
+REVIEWED_CLOSED_CALLS = frozenset({"OP00452338", "OP00453696"})
+
+
+def reviewed_world_bank_dossier(opportunity_id):
+    if opportunity_id == "OP00485428":
+        return _mozambique()
+    if opportunity_id in REVIEWED_CLOSED_CALLS:
+        return deepcopy(_TANZANIA)
+    return None

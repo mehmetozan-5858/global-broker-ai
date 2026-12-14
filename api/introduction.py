@@ -2,6 +2,7 @@ from http.server import BaseHTTPRequestHandler
 import json
 import os
 from urllib.error import HTTPError, URLError
+from src.reviewed_world_bank_dossiers import REVIEWED_CLOSED_CALLS
 from urllib.request import Request, urlopen
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://yhzdqrqzjruduohypvqf.supabase.co").rstrip("/")
@@ -112,6 +113,10 @@ class handler(BaseHTTPRequestHandler):
         opportunity_id = str((request_body or {}).get("opportunity_id") or "").strip()
         if len(opportunity_id) < 8 or len(opportunity_id) > 200:
             self._json(400, {"status": "INVALID_OPPORTUNITY_ID"})
+            return
+
+        if opportunity_id in REVIEWED_CLOSED_CALLS:
+            self._json(409, {"status": "OPPORTUNITY_CLOSED"})
             return
 
         rpc_status, result = _rpc(token, opportunity_id)

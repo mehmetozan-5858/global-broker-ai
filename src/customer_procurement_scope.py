@@ -2,6 +2,7 @@
 from decimal import Decimal
 import re
 
+from src.reviewed_world_bank_dossiers import reviewed_world_bank_dossier
 from src.ted_828220_review import REVIEW
 from src.ted_source_snapshot import NOTICES
 
@@ -83,9 +84,6 @@ _WORLD_BANK = {
     "OP00483699": ("Laboratuvar ekipmanı, reaktifler ve temel laboratuvar sarf malzemeleri", ("Laboratuvar ekipmanı","Reaktifler","Laboratuvar sarf malzemeleri"), "2027-01-11"),
     "OP00483741": ("Aşı tedariki ve teslimatı", (), "2027-01-15"),
     "OP00484178": ("Meteoroloji ekipmanı alımı", (), "2027-01-18"),
-    "OP00485428": ("Elektrik dağıtım şebekesi malzemeleri", (
-        "Kablolar","Ahşap direkler","Tek fazlı sayaçlar","Hazır bağlantı panoları","Direk üstü bağlantı kutuları",
-        "Yeni bağlantılar için aksesuarlar","Transformatörler","Dağıtım panoları"), "2027-01-27"),
     "OP00485460": ("İş güvenliği malzemeleri ve el aletleri", ("İş güvenliği malzemeleri","El aletleri"), "2027-01-11"),
     "OP00485464": ("İş güvenliği malzemeleri ve el aletleri", ("İş güvenliği malzemeleri","El aletleri"), "2027-01-11"),
     "OP00485936": ("Parazit kontrolü için ilaç, enjeksiyon ve tıbbi sarf malzemeleri", ("Parazit karşıtı ilaçlar","Enjeksiyon ürünleri","Tıbbi sarf malzemeleri"), "2027-01-11"),
@@ -95,6 +93,10 @@ _WORLD_BANK = {
 
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
+    if source == "WORLD_BANK":
+        dossier = reviewed_world_bank_dossier(opportunity_id)
+        if dossier:
+            return dossier
     if source == "WORLD_BANK" and opportunity_id in _WORLD_BANK:
         title, groups, deadline = _WORLD_BANK[opportunity_id]
         return {"title":title,"basis":"reviewed_notice","item_kind":"scope_groups","deadline":deadline,
