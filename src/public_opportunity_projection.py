@@ -214,6 +214,10 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
         # This is an approved scope, not raw contracting-party text.
         result.pop("product_detail", None)
         result["source_text_status"] = "official_notice_read"
+        if scope["basis"] == "reviewed_award":
+            result["notice_context"] = {"form_type": "result", "label_tr": "Sonuç yayımlandı; yeni teklif alınmıyor.", "research_only": True}
+            result["status"] = "closed"
+            result.pop("deadline", None)
     completion = row.get("data_completion")
     missing = completion.get("missing_fields") if isinstance(completion, dict) else row.get("dossier_missing_fields")
     if isinstance(missing, list):

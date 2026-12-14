@@ -34,18 +34,55 @@ class CustomerProcurementScopeTests(unittest.TestCase):
         self.assertNotIn("customer_scope", project_public_opportunity({**raw,"source":"WORLD_BANK"}))
         self.assertNotIn("customer_scope", project_public_opportunity({**raw,"publication-number":"0000-2026"}))
 
-    def test_world_bank_scope_uses_product_groups_without_adding_buyer_information(self):
+    def test_world_bank_scope_uses_reviewed_schedule_without_adding_buyer_information(self):
         row={"source":"WORLD_BANK","opportunity_id":"OP00485428","buyer_name":"PRIVATE-BUYER","url":"https://example.invalid"}
         scope=project_public_opportunity(row)["customer_scope"]
         self.assertEqual(scope["item_kind"],"scope_groups")
-        self.assertEqual(len(scope["items"]),8)
-        self.assertEqual(scope["deadline"],"2027-01-27")
-        self.assertIn("Transformatörler",[x["product"] for x in scope["items"]])
+        self.assertEqual(len(scope["items"]),12)
+        self.assertEqual({item["lot"] for item in scope["items"]}, {1, 2, 3, 4, 5})
+        self.assertEqual(sum(len(item["delivery_lines"]) for item in scope["items"]), 81)
+        conflicts = [item for item in scope["items"] if "conflict" in item]
+        self.assertEqual(len(conflicts), 3)
+        self.assertTrue(all("quantity" not in item for item in conflicts))
+        self.assertIn("92.015", conflicts[0]["conflict"])
+        self.assertIn("63.215", conflicts[0]["conflict"])
+        self.assertIn("14.260.000 USD", scope["total_estimate"])
+        self.assertEqual(project_public_opportunity(project_public_opportunity(row))["customer_scope"],scope)
+        self.assertEqual(scope["deadline"],"27 Ocak 2027, 14.00 (Maputo, UTC+2)")
+        self.assertTrue(any("75 kVA" in x["product"] for x in scope["items"]))
         self.assertNotIn("PRIVATE-BUYER",json.dumps(scope))
         self.assertNotIn("customer_scope",project_public_opportunity({**row,"source":"TED"}))
+
+    def test_same_reference_world_bank_award_prevents_stale_call_from_looking_open(self):
+        row={"source":"WORLD_BANK","opportunity_id":"OP00452338","submission_deadline_date":"2027-04-30T00:00:00Z",
+             "buyer_name":"PRIVATE-BUYER","status":"active","url":"https://example.invalid"}
+        view=project_public_opportunity(row)
+        self.assertEqual(view["status"],"closed")
+        self.assertTrue(view["notice_context"]["research_only"])
+        self.assertNotIn("deadline",view)
+        self.assertEqual(view["customer_scope"]["basis"],"reviewed_award")
+        self.assertEqual(view,project_public_opportunity(view))
+        self.assertNotIn("PRIVATE-BUYER",json.dumps(view))
+        self.assertNotIn("notice_context",project_public_opportunity({**row,"opportunity_id":"another-record"}))
 
     def test_quantity_requires_explicit_number_and_recognized_units(self):
         for value in ["one", "2 for a buyer", "-1", "0", "3@domain", "1234567891234567"]:
             self.assertIsNone(quantity_fact(value))
         self.assertEqual(quantity_fact("2 EA"), "2 adet")
         self.assertEqual(quantity_fact("1.5", "KGM"), "1.5 kg")
+
+
+class ClosedNoticeActionTests(unittest.TestCase):
+    def test_matched_award_does_not_call_introduction_rpc(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        from api import introduction
+
+        action = object.__new__(introduction.handler)
+        raw = b'{"opportunity_id":"OP00452338"}'
+        action.rfile = BytesIO(raw)
+        action.headers = {"Authorization": "Bearer isolated-fixture", "Content-Length": str(len(raw))}
+        with patch.object(action, "_json") as response, patch.object(introduction, "_rpc") as rpc:
+            action.do_POST()
+            response.assert_called_once_with(409, {"status": "OPPORTUNITY_CLOSED"})
+            rpc.assert_not_called()
