@@ -86,3 +86,27 @@ class ClosedNoticeActionTests(unittest.TestCase):
             action.do_POST()
             response.assert_called_once_with(409, {"status": "OPPORTUNITY_CLOSED"})
             rpc.assert_not_called()
+
+    def test_malawi_public_notice_keeps_known_quantities_and_missing_conditions_separate(self):
+        row = {"source": "WORLD_BANK", "opportunity_id": "OP00484178",
+               "notice_status": "Published", "notice_version_no": "1",
+               "submission_deadline_date": "2027-01-18T00:00:00Z",
+               "buyer_name": "PRIVATE-NAME", "url": "https://example.invalid",
+               "notice_text": "PRIVATE-RAW"}
+        view = project_public_opportunity(row)
+        scope = view["customer_scope"]
+        self.assertEqual(scope["basis"], "reviewed_notice_table")
+        self.assertEqual(len(scope["items"]), 17)
+        self.assertEqual([item["lot"] for item in scope["items"]], [1]*4+[2]*13)
+        self.assertEqual(scope["items"][15]["quantity"], "27.500 adet")
+        self.assertNotIn("delivery_window", scope["items"][0])
+        self.assertEqual(scope["items"][1]["delivery_window"], "10–12 hafta")
+        self.assertIn("1.000.000 USD", scope["total_estimate"])
+        self.assertNotIn("https://", json.dumps(view))
+        self.assertNotIn("PRIVATE-", json.dumps(view))
+        self.assertEqual(scope, project_public_opportunity(view)["customer_scope"])
+        for changed in ({"notice_version_no": "2"}, {"notice_status": "Canceled"},
+                        {"submission_deadline_date": "2027-01-20T00:00:00Z"}):
+            stale = project_public_opportunity({**row, **changed})
+            self.assertNotIn("customer_scope", stale)
+            self.assertNotIn("customer_scope", project_public_opportunity(stale))

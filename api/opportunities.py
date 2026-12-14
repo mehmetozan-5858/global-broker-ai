@@ -7,6 +7,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from src.public_opportunity_projection import project_public_opportunity
+from src.opportunity_identity import stable_opportunity_id
+from src.customer_procurement_scope import customer_scope
 from src.portal_country_codes import ISO_ALPHA3_TO_ALPHA2
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://yhzdqrqzjruduohypvqf.supabase.co").rstrip("/")
@@ -96,6 +98,15 @@ def _sector_for(row):
             and product.get("status") == "source_backed" and product.get("inferred") is False
             and re.search(r"\belectrical materials for distribution networks\b",
                           _text(product.get("value")), re.IGNORECASE)):
+        return "electronics"
+    # This reviewed lot is chiefly instruments, sensors, and electronic
+    # monitoring systems. Recognize only the exact supported public notice.
+    if (row.get("source") == "WORLD_BANK" and row.get("sector_id") == "other"
+            and _country_code(row) == "MW" and stable_opportunity_id(row) == "OP00484178"
+            and isinstance(product, dict) and product.get("status") == "source_backed"
+            and product.get("inferred") is False
+            and "meteorological equipment" in _text(product.get("value")).casefold()
+            and customer_scope(row, "OP00484178", None)):
         return "electronics"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
