@@ -93,9 +93,53 @@ _TANZANIA = {
 REVIEWED_CLOSED_CALLS = frozenset({"OP00452338", "OP00453696"})
 
 
+# Public World Bank notice OP00484178, version 1, table in section 2.
+# The row-spanned delivery period does not include line 1.1.
+_MALAWI_LINES = (
+    (1, "Otomatik meteoroloji istasyonu ekipmanı", 10),
+    (1, "Yıldırım algılama sistemi", 2),
+    (1, "Hava kalitesi izleme sistemi", 4),
+    (1, "Dijital higrometre sistemi", 10),
+    (2, "Dijital barometre", 5),
+    (2, "Otomatik istasyon basınç sensörü", 10),
+    (2, "Toprak sıcaklığı sensörü", 12),
+    (2, "Buharlaşma sensörü", 22),
+    (2, "Bağıl nem sensörü", 10),
+    (2, "Ultrasonik rüzgâr sensörü", 10),
+    (2, "Devrilir kovalı yağış ölçer", 10),
+    (2, "Kalibrasyon barometresi", 1),
+    (2, "Kalibrasyon yağış ölçeri", 1),
+    (2, "Su damıtma cihazı", 2),
+    (2, "Yağış ölçüm silindiri", 100),
+    (2, "Güneşlenme kayıt kartı", 27500),
+    (2, "Otomatik istasyon güç regülatörü", 20),
+)
+
+
+def _malawi():
+    return {
+        "title": "Meteoroloji ekipmanı tedariki",
+        "basis": "reviewed_notice_table",
+        "item_kind": "scope_groups",
+        "scope_summary": "2 lot · 17 ürün kalemi",
+        "deadline": "18 Ocak 2027, 14.00 (Lilongwe, UTC+2)",
+        "delivery_summary": "İlan tablosunda çoğu kalem için 10–12 hafta; ilk satır ve ürünlerin teslim adresi belirtilmemiş.",
+        "total_estimate": "1.000.000 USD (ilan kaydındaki toplam tahmin; kalem fiyatı değil)",
+        "submission": "Teklif Lilongwe’de fiziken teslim edilir; elektronik teklif kabul edilmiyor.",
+        "review_note": "Ayrıntılı teknik şartname bu ilan tablosunda yok. Resmî ilanda teklif dosyası ücretli (10.000 MWK); dosya alınmadı ve donanım uygunluğu doğrulanmadı.",
+        "items": [
+            {"index": pos, "lot": lot, "product": name, "quantity": f"{_format(qty)} adet",
+             **({"delivery_window": "10–12 hafta"} if pos > 1 else {})}
+            for pos, (lot, name, qty) in enumerate(_MALAWI_LINES, 1)
+        ],
+    }
+
+
 def reviewed_world_bank_dossier(opportunity_id):
     if opportunity_id == "OP00485428":
         return _mozambique()
+    if opportunity_id == "OP00484178":
+        return _malawi()
     if opportunity_id in REVIEWED_CLOSED_CALLS:
         return deepcopy(_TANZANIA)
     return None

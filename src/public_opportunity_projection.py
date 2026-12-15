@@ -15,7 +15,7 @@ from typing import Any
 
 from src.opportunity_identity import stable_opportunity_id
 from src.ted_search_fields import notice_context
-from src.customer_procurement_scope import customer_scope
+from src.customer_procurement_scope import customer_scope, malawi_scope_revision_changed
 
 BUYER_DISPLAY = "Alıcı kimliği kontrollü tanıştırma ile paylaşılır"
 
@@ -207,6 +207,8 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
     elif isinstance(row.get("source_text_status"), str) and row.get("source_text_status") in {"official_notice_read", "source_text_read", "pending"}:
         # Projection runs again at the authenticated API boundary.
         result["source_text_status"] = row["source_text_status"]
+    if malawi_scope_revision_changed(row, result["opportunity_id"]):
+        result["reviewed_scope_stale"] = True
     scope = customer_scope(row, result["opportunity_id"], result.get("notice_context"))
     if scope is not None:
         result["customer_scope"] = scope

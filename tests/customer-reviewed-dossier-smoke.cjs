@@ -5,7 +5,7 @@ import json
 from src.public_opportunity_projection import project_public_opportunity as p
 def row(oid,code,deadline):
  return p(dict(source='WORLD_BANK',opportunity_id=oid,sector_id='electronics',country_code=code,goods_status='goods_candidate',submission_deadline_date=deadline,source_lot_selection_required=True,buyer_name='PRIVATE-BUYER',url='https://private.invalid'))
-print(json.dumps([row('OP00485428','MZ','2027-01-27T00:00:00Z'),row('OP00452338','TZ','2027-04-30T00:00:00Z'),row('fixture-ordinary','MZ','2027-04-30T00:00:00Z')]))
+print(json.dumps([row('OP00485428','MZ','2027-01-27T00:00:00Z'),row('OP00452338','TZ','2027-04-30T00:00:00Z'),row('fixture-ordinary','MZ','2027-04-30T00:00:00Z'),row('OP00484178','MW','2027-01-18T00:00:00Z')]))
 `],{cwd:root,encoding:'utf8'}));
 (async()=>{
  for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
@@ -39,6 +39,12 @@ print(json.dumps([row('OP00485428','MZ','2027-01-27T00:00:00Z'),row('OP00452338'
    assert.equal(await tz.getByRole('button',{name:'Araştırma kaydı'}).isDisabled(),true);
    assert.doesNotMatch(await tz.innerText(),/30 Nisan 2027|Paket yükselt/);
    await f.getByText('30 Nisan 2027',{exact:true}).first().waitFor();
+   const mw=f.locator('.cp-card').filter({hasText:'Meteoroloji ekipmanı tedariki'});
+   await mw.getByText('2 lot · 17 ürün kalemi',{exact:true}).first().waitFor();
+   await mw.locator('.cp-scope > summary').tap();
+   assert.equal(await mw.locator('.cp-scope-items > li').count(),17);
+   assert.match(await mw.innerText(),/27\.500 adet/);
+   assert.match(await mw.innerText(),/teklif dosyası ücretli/);
    console.log('REVIEWED_DOSSIER_MOBILE_PASS',name);
   } finally { await b.close(); }
  }

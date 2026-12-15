@@ -79,3 +79,63 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertEqual(self.request([{**power,'buyer-country':'unknown'}], ['electronics'], ['MZ'])[1]['count'], 0)
         product = {**power['field_evidence']['product'], 'inferred':True}
         self.assertEqual(self.request([{**power,'field_evidence':{'product':product}}], ['electronics'], ['MZ'])[1]['count'], 0)
+
+    def test_preference_failure_is_not_a_successful_empty_feed(self):
+        rows = [
+            {'id': 'mz-electronics', 'source': 'WORLD_BANK', 'sector_id': 'electronics',
+             'buyer-country': 'Mozambique', 'goods_status': 'goods_candidate'},
+            {'id': 'tz-electronics', 'source': 'WORLD_BANK', 'sector_id': 'electronics',
+             'buyer-country': 'Tanzania', 'goods_status': 'goods_candidate'},
+        ]
+
+        def request(preferences, all_sectors=False):
+            handler = object.__new__(opportunities.handler)
+            handler.headers = {'Authorization': 'Bearer synthetic-fixture'}
+            captured = []
+            handler._json = lambda status, payload: captured.append((status, payload))
+
+            def upstream(path, token):
+                self.assertEqual(token, 'synthetic-fixture')
+                if path == '/auth/v1/user':
+                    return {'id': 'fixture-user'}
+                if path.startswith('/rest/v1/customer_entitlements?'):
+                    return [{'active': True, 'all_sectors': all_sectors}]
+                self.assertTrue(path.startswith('/rest/v1/customer_preferences?'))
+                return preferences
+
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'feed.json'
+                path.write_text(json.dumps({'opportunities': rows}))
+                with patch.object(opportunities, '_supabase_json', side_effect=upstream), patch.object(opportunities, '_data_path', return_value=path):
+                    handler.do_GET()
+            return captured[0]
+
+        for unavailable in (None, {'message': 'upstream details must not leak'}, [None],
+                            [{}], [{'selected_sectors': ['electronics'], 'selected_countries': 'MZ'}]):
+            for all_sectors in (False, True):
+                self.assertEqual(request(unavailable, all_sectors),
+                                 (503, {'status': 'CUSTOMER_PREFERENCES_UNAVAILABLE'}))
+        for pref, count in (([], 0),
+                            ([{'selected_sectors': [], 'selected_countries': []}], 0),
+                            ([{'selected_sectors': ['electronics'], 'selected_countries': []}], 2),
+                            ([{'selected_sectors': ['electronics'], 'selected_countries': ['MZ']}], 1),
+                            ([{'selected_sectors': ['electronics'], 'selected_countries': ['US']}], 0)):
+            status, body = request(pref)
+            self.assertEqual((status, body['count']), (200, count))
+        self.assertEqual(request([], all_sectors=True)[1]['count'], 2)
+
+
+    def test_malawi_source_review_and_electronics_filter_apply_to_exact_masked_row(self):
+        row = {"source":"WORLD_BANK","opportunity_id":"OP00484178","buyer-country":"Malawi",
+               "notice_status":"Published","sector_id":"other","buyer_masked":True,
+               "submission_deadline_date":"2027-01-18T00:00:00Z",
+               "field_evidence":{"product":{"value":"Procurement of Meteorological equipment",
+                                             "status":"source_backed","inferred":False}},
+               "export_goods_review":{"status":"goods_candidate"}}
+        view = self.request([row], ["electronics"], ["MW"])[1]["opportunities"]
+        self.assertEqual(len(view), 1)
+        self.assertEqual(view[0]["sector_id"], "electronics")
+        self.assertEqual(len(view[0]["customer_scope"]["items"]), 17)
+        self.assertEqual(self.request([row], ["electronics"], ["MZ"])[1]["count"], 0)
+        self.assertEqual(self.request([row], ["machinery"], ["MW"])[1]["count"], 0)
+        self.assertEqual(self.request([{**row,"notice_version_no":"2"}], ["electronics"], ["MW"])[1]["count"], 0)
