@@ -83,7 +83,6 @@ _WORLD_BANK = {
     "OP00483345": ("Gümrük için yapay zekâ ve makine öğrenmesi yönetim sistemi", (), "2027-01-12"),
     "OP00483699": ("Laboratuvar ekipmanı, reaktifler ve temel laboratuvar sarf malzemeleri", ("Laboratuvar ekipmanı","Reaktifler","Laboratuvar sarf malzemeleri"), "2027-01-11"),
     "OP00483741": ("Aşı tedariki ve teslimatı", (), "2027-01-15"),
-    "OP00484178": ("Meteoroloji ekipmanı alımı", (), "2027-01-18"),
     "OP00485460": ("İş güvenliği malzemeleri ve el aletleri", ("İş güvenliği malzemeleri","El aletleri"), "2027-01-11"),
     "OP00485464": ("İş güvenliği malzemeleri ve el aletleri", ("İş güvenliği malzemeleri","El aletleri"), "2027-01-11"),
     "OP00485936": ("Parazit kontrolü için ilaç, enjeksiyon ve tıbbi sarf malzemeleri", ("Parazit karşıtı ilaçlar","Enjeksiyon ürünleri","Tıbbi sarf malzemeleri"), "2027-01-11"),
@@ -91,9 +90,23 @@ _WORLD_BANK = {
 }
 
 
+def malawi_scope_revision_changed(row, opportunity_id):
+    if opportunity_id != "OP00484178" or (row.get("source") or row.get("source_name")) != "WORLD_BANK":
+        return False
+    status = row.get("notice_status")
+    version = row.get("notice_version_no")
+    deadline = row.get("submission_deadline_date")
+    return (row.get("reviewed_scope_stale") is True
+            or (status is not None and status != "Published")
+            or (version is not None and str(version) != "1")
+            or (deadline is not None and deadline != "2027-01-18T00:00:00Z"))
+
+
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
     if source == "WORLD_BANK":
+        if malawi_scope_revision_changed(row, opportunity_id):
+            return None
         dossier = reviewed_world_bank_dossier(opportunity_id)
         if dossier:
             return dossier

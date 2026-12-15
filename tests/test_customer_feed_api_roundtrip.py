@@ -79,3 +79,19 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertEqual(self.request([{**power,'buyer-country':'unknown'}], ['electronics'], ['MZ'])[1]['count'], 0)
         product = {**power['field_evidence']['product'], 'inferred':True}
         self.assertEqual(self.request([{**power,'field_evidence':{'product':product}}], ['electronics'], ['MZ'])[1]['count'], 0)
+
+
+    def test_malawi_source_review_and_electronics_filter_apply_to_exact_masked_row(self):
+        row = {"source":"WORLD_BANK","opportunity_id":"OP00484178","buyer-country":"Malawi",
+               "notice_status":"Published","sector_id":"other","buyer_masked":True,
+               "submission_deadline_date":"2027-01-18T00:00:00Z",
+               "field_evidence":{"product":{"value":"Procurement of Meteorological equipment",
+                                             "status":"source_backed","inferred":False}},
+               "export_goods_review":{"status":"goods_candidate"}}
+        view = self.request([row], ["electronics"], ["MW"])[1]["opportunities"]
+        self.assertEqual(len(view), 1)
+        self.assertEqual(view[0]["sector_id"], "electronics")
+        self.assertEqual(len(view[0]["customer_scope"]["items"]), 17)
+        self.assertEqual(self.request([row], ["electronics"], ["MZ"])[1]["count"], 0)
+        self.assertEqual(self.request([row], ["machinery"], ["MW"])[1]["count"], 0)
+        self.assertEqual(self.request([{**row,"notice_version_no":"2"}], ["electronics"], ["MW"])[1]["count"], 0)
