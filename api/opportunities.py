@@ -33,7 +33,7 @@ COUNTRY_CODES = {
     "poland":"PL","romania":"RO","bulgaria":"BG","greece":"GR","austria":"AT","switzerland":"CH","sweden":"SE","norway":"NO","denmark":"DK","finland":"FI",
     "saudi arabia":"SA","united arab emirates":"AE","uae":"AE","qatar":"QA","kuwait":"KW","oman":"OM","bahrain":"BH","jordan":"JO","egypt":"EG",
     "china":"CN","india":"IN","japan":"JP","south korea":"KR","korea":"KR","singapore":"SG","malaysia":"MY","indonesia":"ID","vietnam":"VN","thailand":"TH",
-    "armenia":"AM","ethiopia":"ET","malawi":"MW","marshall islands":"MH","mozambique":"MZ","pakistan":"PK","tanzania":"TZ","uganda":"UG",
+    "armenia":"AM","ethiopia":"ET","eswatini":"SZ","malawi":"MW","marshall islands":"MH","mozambique":"MZ","pakistan":"PK","tanzania":"TZ","uganda":"UG",
     "australia":"AU","new zealand":"NZ","south africa":"ZA","morocco":"MA","algeria":"DZ","tunisia":"TN","nigeria":"NG","kenya":"KE"
 }
 
@@ -115,6 +115,13 @@ def _sector_for(row):
             and product.get("inferred") is False
             and "meteorological equipment" in _text(product.get("value")).casefold()
             and customer_scope(row, "OP00484178", None)):
+        return "electronics"
+    if (row.get("source") == "WORLD_BANK" and _country_code(row) == "SZ"
+            and stable_opportunity_id(row) == "OP00487375"
+            and isinstance(product, dict) and product.get("status") == "source_backed"
+            and product.get("inferred") is False
+            and "desktop computers" in _text(product.get("value")).casefold()
+            and customer_scope(row, "OP00487375", None)):
         return "electronics"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
