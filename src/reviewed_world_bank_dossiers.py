@@ -153,6 +153,19 @@ def reviewed_world_bank_dossier(opportunity_id):
             "review_note": "Ayrıntılı teknik şartname açık ilan metninde yok. Teklif belgesinin ilan ücreti 1.000 SZL; belge satın alınmadı. Tedarikçi uygunluğu doğrulanmadı.",
             "items": [{"index": 1, "product": "Masaüstü bilgisayar", "quantity": "160 adet"}],
         }
+    if opportunity_id == "OP00487381":
+        return {
+            "title": "1. sınıf İngilizce ilk okuma materyalleri",
+            "basis": "reviewed_notice",
+            "item_kind": "scope_groups",
+            "scope_summary": "Basılı İngilizce destek setleri; set adedi ve lot planı açıklanmamış.",
+            "deadline": "29 Ocak 2027, 09.00 (Mbabane, UTC+2)",
+            "delivery_summary": "Ürün teslim yeri ve süresi açık ilanda belirtilmemiş.",
+            "total_estimate": "553.155 USD (Dünya Bankası ilan kaydındaki toplam tahmin; set fiyatı değil)",
+            "submission": "Ulusal açık ihale; kapalı teklif Mbabane’deki teklif kutusuna teslim edilir. 200.000 SZL banka teminatı isteniyor.",
+            "review_note": "Açık ilanda baskı özellikleri ve set adedi belirtilmemiş. Teklif dosyası 1.500 SZL; satın alınmadı. Tedarikçi uygunluğu doğrulanmadı.",
+            "items": [{"index": 1, "product": "1. sınıf için basılı İngilizce destek setleri"}],
+        }
     if opportunity_id in REVIEWED_CLOSED_CALLS:
         return deepcopy(_TANZANIA)
     return None
