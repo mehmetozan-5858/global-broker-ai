@@ -91,7 +91,9 @@ _WORLD_BANK = {
 
 
 def malawi_scope_revision_changed(row, opportunity_id):
-    if opportunity_id != "OP00484178" or (row.get("source") or row.get("source_name")) != "WORLD_BANK":
+    expected_deadline = {"OP00484178": "2027-01-18T00:00:00Z",
+                         "OP00487375": "2027-01-29T00:00:00Z"}.get(opportunity_id)
+    if not expected_deadline or (row.get("source") or row.get("source_name")) != "WORLD_BANK":
         return False
     status = row.get("notice_status")
     version = row.get("notice_version_no")
@@ -99,7 +101,7 @@ def malawi_scope_revision_changed(row, opportunity_id):
     return (row.get("reviewed_scope_stale") is True
             or (status is not None and status != "Published")
             or (version is not None and str(version) != "1")
-            or (deadline is not None and deadline != "2027-01-18T00:00:00Z"))
+            or (deadline is not None and deadline != expected_deadline))
 
 
 def customer_scope(row, opportunity_id, context):
