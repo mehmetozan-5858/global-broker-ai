@@ -139,3 +139,22 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertEqual(self.request([row], ["electronics"], ["MZ"])[1]["count"], 0)
         self.assertEqual(self.request([row], ["machinery"], ["MW"])[1]["count"], 0)
         self.assertEqual(self.request([{**row,"notice_version_no":"2"}], ["electronics"], ["MW"])[1]["count"], 0)
+
+    def test_eswatini_desktops_enter_electronics_only_with_reviewed_evidence(self):
+        row = {'source': 'WORLD_BANK', 'opportunity_id': 'OP00487375',
+               'buyer-country': 'Eswatini', 'sector_id': 'furniture',
+               'goods_status': 'goods_candidate', 'notice_status': 'Published',
+               'notice_version_no': '1', 'submission_deadline_date': '2027-01-29T00:00:00Z',
+               'field_evidence': {'product': {'value': 'Supply and Delivery of Desktop Computers',
+                                              'status': 'source_backed', 'inferred': False}},
+               'contact_email': 'private@example.invalid'}
+        status, body = self.request([row], ['electronics'], ['SZ'])
+        self.assertEqual((status, body['count']), (200, 1))
+        scope = body['opportunities'][0]['customer_scope']
+        self.assertEqual(scope['items'][0]['quantity'], '160 adet')
+        self.assertIn('29 Ocak 2027, 09.00', scope['deadline'])
+        self.assertIn('275.000 USD', scope['total_estimate'])
+        self.assertNotIn('private@example', json.dumps(body))
+        for revised in ({'notice_version_no': '2'}, {'notice_status': 'Canceled'},
+                        {'submission_deadline_date': '2027-01-30T00:00:00Z'}):
+            self.assertEqual(self.request([{**row, **revised}], ['electronics'], ['SZ'])[1]['count'], 0)
