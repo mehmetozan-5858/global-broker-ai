@@ -7,6 +7,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from src.public_opportunity_projection import project_public_opportunity
+from src.opportunity_identity import stable_opportunity_id
+from src.customer_procurement_scope import customer_scope
 from src.portal_country_codes import ISO_ALPHA3_TO_ALPHA2
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://yhzdqrqzjruduohypvqf.supabase.co").rstrip("/")
@@ -64,7 +66,7 @@ def _supabase_json(path, token):
     try:
         with urlopen(req, timeout=8) as r:
             return json.loads(r.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError):
+    except (HTTPError, URLError, TimeoutError, UnicodeDecodeError, json.JSONDecodeError):
         return None
 
 
@@ -75,7 +77,15 @@ def _identity_and_access(token):
     uid = user["id"]
     ent = _supabase_json("/rest/v1/customer_entitlements?select=plan_id,sector_limit,country_limit,contact_credits_remaining,all_sectors,active&user_id=eq.%s&limit=1" % uid, token)
     pref = _supabase_json("/rest/v1/customer_preferences?select=selected_sectors,selected_countries&user_id=eq.%s&limit=1" % uid, token)
-    return user, (ent[0] if isinstance(ent, list) and ent else None), (pref[0] if isinstance(pref, list) and pref else {"selected_sectors": [], "selected_countries": []})
+    preferences = None
+    if pref == []:
+        preferences = {"selected_sectors": [], "selected_countries": []}
+    elif isinstance(pref, list) and len(pref) == 1 and isinstance(pref[0], dict):
+        if all(isinstance(pref[0].get(key), list)
+               and all(isinstance(value, str) for value in pref[0][key])
+               for key in ("selected_sectors", "selected_countries")):
+            preferences = pref[0]
+    return user, (ent[0] if isinstance(ent, list) and ent else None), preferences
 
 
 def _data_path():
@@ -96,6 +106,15 @@ def _sector_for(row):
             and product.get("status") == "source_backed" and product.get("inferred") is False
             and re.search(r"\belectrical materials for distribution networks\b",
                           _text(product.get("value")), re.IGNORECASE)):
+        return "electronics"
+    # This reviewed lot is chiefly instruments, sensors, and electronic
+    # monitoring systems. Recognize only the exact supported public notice.
+    if (row.get("source") == "WORLD_BANK" and row.get("sector_id") == "other"
+            and _country_code(row) == "MW" and stable_opportunity_id(row) == "OP00484178"
+            and isinstance(product, dict) and product.get("status") == "source_backed"
+            and product.get("inferred") is False
+            and "meteorological equipment" in _text(product.get("value")).casefold()
+            and customer_scope(row, "OP00484178", None)):
         return "electronics"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
@@ -141,6 +160,9 @@ class handler(BaseHTTPRequestHandler):
             return
         if not isinstance(ent, dict) or not ent.get("active"):
             self._json(403, {"status": "ACTIVE_PLAN_REQUIRED"})
+            return
+        if pref is None:
+            self._json(503, {"status": "CUSTOMER_PREFERENCES_UNAVAILABLE"})
             return
         path = _data_path()
         if not path:
