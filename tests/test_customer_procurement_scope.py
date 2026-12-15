@@ -110,3 +110,23 @@ class ClosedNoticeActionTests(unittest.TestCase):
             stale = project_public_opportunity({**row, **changed})
             self.assertNotIn("customer_scope", stale)
             self.assertNotIn("customer_scope", project_public_opportunity(stale))
+
+    def test_eswatini_reading_sets_do_not_invent_quantity_or_leak_raw_notice(self):
+        row = {"source": "WORLD_BANK", "opportunity_id": "OP00487381",
+               "notice_status": "Published", "notice_version_no": "1",
+               "submission_deadline_date": "2027-01-29T00:00:00Z",
+               "notice_text": "PRIVATE PAYMENT DETAILS", "contact_email": "private@example.invalid"}
+        view = project_public_opportunity(row)
+        scope = view["customer_scope"]
+        self.assertEqual(scope["basis"], "reviewed_notice")
+        self.assertIn("553.155 USD", scope["total_estimate"])
+        self.assertIn("09.00", scope["deadline"])
+        self.assertIn("200.000 SZL", scope["submission"])
+        self.assertNotIn("quantity", scope["items"][0])
+        self.assertNotIn("lot", scope["items"][0])
+        self.assertNotIn("PRIVATE PAYMENT DETAILS", json.dumps(view))
+        self.assertNotIn("private@example", json.dumps(view))
+        self.assertEqual(project_public_opportunity(view)["customer_scope"], scope)
+        for changed in ({"notice_version_no": "2"}, {"notice_status": "Canceled"},
+                        {"submission_deadline_date": "2027-01-30T00:00:00Z"}):
+            self.assertNotIn("customer_scope", project_public_opportunity({**row, **changed}))
