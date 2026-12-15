@@ -10,6 +10,7 @@ if __package__:
 else:
     from exportable_goods import classify as classify_exportable_goods
 from src.ted_search_fields import apply_search_fields
+from src.ted_open_discovery import discover_ted, read_previous_masked_rows
 from datetime import date, timedelta
 from urllib.error import HTTPError
 
@@ -33,11 +34,11 @@ CATEGORY_HINTS = {
     "industrial_general": ["raw material","industrial","component","consumable"]
 }
 
-def ted_search(query: str, limit: int = 100):
+def ted_search(query: str, limit: int = 100, *, only_latest: bool = False):
     body=json.dumps({
         "query":query,
-        "fields":["publication-number","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","classification-cpv","description-lot","quantity-lot","procedure-type","contract-nature","links","identifier-lot","estimated-value-lot","estimated-value-cur-lot","form-type","document-url-lot"],
-        "page":1,"limit":limit,"scope":"ACTIVE","checkQuerySyntax":False,"paginationMode":"PAGE_NUMBER","onlyLatestVersions":False
+        "fields":["publication-number","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","classification-cpv","description-lot","quantity-lot","procedure-type","contract-nature","links","identifier-lot","estimated-value-lot","estimated-value-cur-lot","form-type","document-url-lot","competition-termination-proc"],
+        "page":1,"limit":limit,"scope":"ACTIVE","checkQuerySyntax":False,"paginationMode":"PAGE_NUMBER","onlyLatestVersions":only_latest
     }).encode()
     req=urllib.request.Request(TED_URL,data=body,headers={"Content-Type":"application/json","Accept":"*/*"})
     try:
@@ -399,11 +400,7 @@ def main():
     # regional agents a broader live pool while TED remains the first source.
     # More official sources (UNGM, World Bank, SAM.gov) are added as separate
     # adapters; never fabricate rows when a source cannot be queried.
-    end=date.today()
-    start=end-timedelta(days=14)
-    query=f"publication-date >= {start.strftime('%Y%m%d')} AND publication-date <= {end.strftime('%Y%m%d')}"
-    raw=ted_search(query,250)
-    notices=raw.get("notices",raw.get("results",[]))
+    notices=discover_ted(ted_search, date.today(), read_previous_masked_rows("data/latest-opportunities.json"))
     out=[]
     for n in notices:
         item=dict(n)
