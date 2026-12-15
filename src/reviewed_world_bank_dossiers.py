@@ -140,6 +140,19 @@ def reviewed_world_bank_dossier(opportunity_id):
         return _mozambique()
     if opportunity_id == "OP00484178":
         return _malawi()
+    if opportunity_id == "OP00487375":
+        return {
+            "title": "Okullar için masaüstü bilgisayar tedariki",
+            "basis": "reviewed_notice_table",
+            "item_kind": "scope_groups",
+            "scope_summary": "160 masaüstü bilgisayar",
+            "deadline": "29 Ocak 2027, 09.00 (Mbabane, UTC+2)",
+            "delivery_summary": "Ürünlerin teslim adresi ve teslim süresi açık ilanda belirtilmemiş.",
+            "total_estimate": "275.000 USD (Dünya Bankası ilan kaydındaki toplam tahmin; birim fiyat değil)",
+            "submission": "Ulusal açık ihale; kapalı teklif Mbabane’deki teklif kutusuna teslim edilir. 100.000 SZL banka teminatı isteniyor.",
+            "review_note": "Ayrıntılı teknik şartname açık ilan metninde yok. Teklif belgesinin ilan ücreti 1.000 SZL; belge satın alınmadı. Tedarikçi uygunluğu doğrulanmadı.",
+            "items": [{"index": 1, "product": "Masaüstü bilgisayar", "quantity": "160 adet"}],
+        }
     if opportunity_id in REVIEWED_CLOSED_CALLS:
         return deepcopy(_TANZANIA)
     return None
