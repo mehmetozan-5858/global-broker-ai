@@ -123,6 +123,13 @@ def _sector_for(row):
             and "desktop computers" in _text(product.get("value")).casefold()
             and customer_scope(row, "OP00487375", None)):
         return "electronics"
+    if (row.get("source") == "WORLD_BANK" and row.get("sector_id") == "other"
+            and _country_code(row) == "IN" and stable_opportunity_id(row) == "OP00487571"
+            and isinstance(product, dict) and product.get("status") == "source_backed"
+            and product.get("inferred") is False
+            and "purchase of computers" in _text(product.get("value")).casefold()
+            and customer_scope(row, "OP00487571", None)):
+        return "electronics"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
     hay = " ".join([

@@ -151,3 +151,21 @@ class ClosedNoticeActionTests(unittest.TestCase):
         for changed in ({"notice_version_no": "2"}, {"notice_status": "Canceled"},
                         {"submission_deadline_date": "2027-01-30T00:00:00Z"}):
             self.assertNotIn("customer_scope", project_public_opportunity({**row, **changed}))
+
+    def test_slovenia_scope_accepts_only_reviewed_current_lots_without_guessing(self):
+        row = {"source": "TED", "opportunity_id": "gb_c477aeda79d702cd03a9c724c40441a7",
+               "publication-number": "868439-2026", "form-type": "competition",
+               "procedure-identifier": "946b803a-91eb-4bed-8d9b-92a45263fe26",
+               "competition-termination-proc": False, "buyer_name": "PRIVATE-BUYER",
+               "identifier-lot": [f"LOT-{i:04d}" for i in range(1, 9)],
+               "deadline-receipt-tender-date-lot": ["2027-01-06+01:00"] * 8}
+        view = project_public_opportunity(row)
+        scope = view["customer_scope"]
+        self.assertEqual(scope, project_public_opportunity(view)["customer_scope"])
+        self.assertEqual([x["lot"] for x in scope["items"]], list(range(1, 9)))
+        self.assertFalse(any("quantity" in x or "estimate" in x for x in scope["items"]))
+        self.assertNotIn("PRIVATE-BUYER", json.dumps(view))
+        for changed in ({"publication-number": "831939-2026"}, {"competition-termination-proc": True},
+                        {"procedure-identifier": "unrelated"}, {"identifier-lot": ["LOT-0001"]},
+                        {"deadline-receipt-tender-date-lot": ["2027-01-07+01:00"] * 8}):
+            self.assertNotIn("customer_scope", project_public_opportunity({**row, **changed}))
