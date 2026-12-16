@@ -93,7 +93,8 @@ _WORLD_BANK = {
 def malawi_scope_revision_changed(row, opportunity_id):
     expected_deadline = {"OP00484178": "2027-01-18T00:00:00Z",
                          "OP00487375": "2027-01-29T00:00:00Z",
-                         "OP00487381": "2027-01-29T00:00:00Z"}.get(opportunity_id)
+                         "OP00487381": "2027-01-29T00:00:00Z",
+                         "OP00487571": "2027-01-18T00:00:00Z"}.get(opportunity_id)
     if not expected_deadline or (row.get("source") or row.get("source_name")) != "WORLD_BANK":
         return False
     status = row.get("notice_status")

@@ -166,6 +166,21 @@ def reviewed_world_bank_dossier(opportunity_id):
             "review_note": "Açık ilanda baskı özellikleri ve set adedi belirtilmemiş. Teklif dosyası 1.500 SZL; satın alınmadı. Tedarikçi uygunluğu doğrulanmadı.",
             "items": [{"index": 1, "product": "1. sınıf için basılı İngilizce destek setleri"}],
         }
+    if opportunity_id == "OP00487571":
+        # World Bank v1, IN-CWDA-555845-GO-RFB. The 36 centers are
+        # destinations/program coverage, not the number of computers.
+        return {
+            "title": "Tamil Nadu hizmet merkezleri için bilgisayar tedariki",
+            "basis": "reviewed_notice",
+            "item_kind": "scope_groups",
+            "scope_summary": "15 ilçedeki 36 hizmet merkezi; bilgisayar adedi açık ilanda belirtilmemiş.",
+            "deadline": "18 Ocak 2027, 16.00 (Hindistan, UTC+5.30)",
+            "delivery_summary": "Tamil Nadu’daki 36 merkez. Kesin teslim adresi, dağılım ve süre açık ilanda doğrulanmadı.",
+            "total_estimate": "270.000 USD (Dünya Bankası toplam ihale tahmini; birim fiyat değil)",
+            "submission": "Ulusal açık ihale; teklifler çevrim içi ve Sınıf 3 dijital imzayla sunulur. İhale teminatı tutarı teklif dosyasında.",
+            "review_note": "Merkez sayısı bilgisayar adedi değildir. Teknik şartname ve tedarikçi uygunluğu ayrıca doğrulanmalı.",
+            "items": [{"index": 1, "product": "Bilgisayar"}],
+        }
     if opportunity_id in REVIEWED_CLOSED_CALLS:
         return deepcopy(_TANZANIA)
     return None
