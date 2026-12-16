@@ -37,7 +37,7 @@ CATEGORY_HINTS = {
 def ted_search(query: str, limit: int = 100, *, only_latest: bool = False):
     body=json.dumps({
         "query":query,
-        "fields":["publication-number","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","classification-cpv","description-lot","quantity-lot","procedure-type","contract-nature","links","identifier-lot","estimated-value-lot","estimated-value-cur-lot","form-type","document-url-lot","competition-termination-proc"],
+        "fields":["publication-number","notice-title","buyer-name","buyer-country","publication-date","deadline-receipt-tender-date-lot","classification-cpv","description-lot","quantity-lot","procedure-type","contract-nature","links","identifier-lot","procedure-identifier","estimated-value-lot","estimated-value-cur-lot","form-type","document-url-lot","competition-termination-proc"],
         "page":1,"limit":limit,"scope":"ACTIVE","checkQuerySyntax":False,"paginationMode":"PAGE_NUMBER","onlyLatestVersions":only_latest
     }).encode()
     req=urllib.request.Request(TED_URL,data=body,headers={"Content-Type":"application/json","Accept":"*/*"})
