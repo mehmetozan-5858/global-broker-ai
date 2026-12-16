@@ -93,7 +93,8 @@ _WORLD_BANK = {
 def malawi_scope_revision_changed(row, opportunity_id):
     expected_deadline = {"OP00484178": "2027-01-18T00:00:00Z",
                          "OP00487375": "2027-01-29T00:00:00Z",
-                         "OP00487381": "2027-01-29T00:00:00Z"}.get(opportunity_id)
+                         "OP00487381": "2027-01-29T00:00:00Z",
+                         "OP00487571": "2027-01-18T00:00:00Z"}.get(opportunity_id)
     if not expected_deadline or (row.get("source") or row.get("source_name")) != "WORLD_BANK":
         return False
     status = row.get("notice_status")
@@ -145,6 +146,42 @@ def _ostrov_scope(row, opportunity_id, context, number):
     }
 
 
+def _slovenia_scope(row, opportunity_id, context, number):
+    # Official TED Search ACTIVE/latest, reviewed competition 868439-2026.
+    stable_id = "gb_c477aeda79d702cd03a9c724c40441a7"
+    if opportunity_id != stable_id or context.get("form_type") != "competition" or context.get("research_only") is True:
+        return None
+    if number is not None or row.get("publication-number") is not None:
+        if (number != "868439-2026"
+                or row.get("procedure-identifier") != "946b803a-91eb-4bed-8d9b-92a45263fe26"
+                or row.get("competition-termination-proc") is not False
+                or row.get("identifier-lot") != [f"LOT-{i:04d}" for i in range(1, 9)]
+                or row.get("deadline-receipt-tender-date-lot") != ["2027-01-06+01:00"] * 8):
+            return None
+    elif row.get("buyer_masked") is not True:
+        return None
+    names = (
+        "Makinede bulaşık yıkama ve durulama ürünleri",
+        "Mutfak hijyen ürünleri",
+        "Buharlı konveksiyon fırınları için katı ve sıvı temizleme ve durulama ürünleri",
+        "Zemin koruma ürünleri",
+        "Temizlik keçeleri",
+        "Temizlik bezleri",
+        "Diğer temizlik ürünleri",
+        "Dozaj sistemli temizlik ürünleri",
+    )
+    return {
+        "title": "Temizlik ürünleri ve gereçleri",
+        "basis": "reviewed_notice",
+        "item_kind": "scope_groups",
+        "scope_summary": "8 lot · miktar ve lot bütçeleri doğrulanmadı",
+        "deadline": "6 Ocak 2027 (Slovenya)",
+        "delivery_summary": "Slovenya; kesin teslim yeri ve süresi doğrulanmadı.",
+        "review_note": "Güncel resmî ilanın ürün grupları Türkçeleştirildi. Adet, bütçe, teknik uygunluk ve ihale ekleri bu incelemede doğrulanmadı.",
+        "items": [{"index": i, "lot": i, "product": name} for i, name in enumerate(names, 1)],
+    }
+
+
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
     if source == "WORLD_BANK":
@@ -163,6 +200,9 @@ def customer_scope(row, opportunity_id, context):
     number = row.get("publication-number")
     if not isinstance(number, str):
         number = _REPROJECTED_IDS.get(opportunity_id) if row.get("buyer_masked") is True else None
+    slovenia = _slovenia_scope(row, opportunity_id, context, number)
+    if slovenia is not None:
+        return slovenia
     ostrov = _ostrov_scope(row, opportunity_id, context, number)
     if ostrov is not None:
         return ostrov
