@@ -158,3 +158,24 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         for revised in ({'notice_version_no': '2'}, {'notice_status': 'Canceled'},
                         {'submission_deadline_date': '2027-01-30T00:00:00Z'}):
             self.assertEqual(self.request([{**row, **revised}], ['electronics'], ['SZ'])[1]['count'], 0)
+
+    def test_india_centers_are_not_computer_quantity(self):
+        row = {"source":"WORLD_BANK", "opportunity_id":"OP00487571",
+               "buyer-country":"India", "sector_id":"other", "goods_status":"goods_candidate",
+               "notice_status":"Published", "notice_version_no":"1",
+               "submission_deadline_date":"2027-01-18T00:00:00Z",
+               "field_evidence":{"product":{"value":"Purchase of Computers for 36 Sub Division OSC in 15 Districts",
+                                            "status":"source_backed","inferred":False}},
+               "contact_email":"private@example.invalid"}
+        status, body = self.request([row], ["electronics"], ["IN"])
+        self.assertEqual((status,body["count"]), (200,1))
+        scope = body["opportunities"][0]["customer_scope"]
+        self.assertIn("36 hizmet merkezi", scope["scope_summary"])
+        self.assertNotIn("quantity", scope["items"][0])
+        self.assertIn("18 Ocak 2027, 16.00", scope["deadline"])
+        self.assertIn("270.000 USD", scope["total_estimate"])
+        self.assertNotIn("private@example", json.dumps(body))
+        for change in ({"notice_status":"Canceled"}, {"notice_version_no":"2"},
+                       {"submission_deadline_date":"2027-01-20T00:00:00Z"},
+                       {"opportunity_id":"OP00487572"}):
+            self.assertEqual(self.request([{**row,**change}],["electronics"],["IN"])[1]["count"], 0)

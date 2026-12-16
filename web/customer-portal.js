@@ -54,6 +54,13 @@ function coverageWarnings(o){
 }
 function missingDetails(o){var labels={lot_selection:'Alım kalemi kapsamı',buyer_identity:'Alıcı kurum bilgisi',product:'Ürün ayrıntısı',quantity_or_budget:'Miktar veya bütçe',deadline:'Son tarih',country:'Ülke',official_source:'Resmî kaynak'};return (Array.isArray(o.dossier_missing_fields)?o.dossier_missing_fields:[]).filter(function(k){return Object.prototype.hasOwnProperty.call(labels,k)}).map(function(k){return labels[k]}).join(' · ')}
 function lotReview(o){return Number.isInteger(o.lot_count)&&o.lot_count>0?o.lot_count+' ayrı kalem; miktar ve bütçe için kalem seçimi gerekiyor':'Alım kalemi kapsamı inceleme bekliyor; toplam miktar ve bütçe doğrulanmadı'}
+function researchRecord(o){
+  return !!(o.notice_context && o.notice_context.research_only===true) || reviewed(o).basis==='reviewed_award';
+}
+function recordSummary(list){
+  var research=list.filter(researchRecord).length;
+  return (list.length-research)+' alım kaydı · '+research+' araştırma kaydı';
+}
 function reviewed(o){return o.customer_scope||{}}
 function readableDate(value){
   var raw=txt(value),m=/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/.exec(raw);
@@ -157,7 +164,7 @@ function mount(rows){
   panel.innerHTML='<div class="cp-head"><div><small>MÜŞTERİ FIRSAT PORTALI · '+String(e.plan_id||'free').toUpperCase()+'</small><h2>Sektörünüze uygun doğrulanabilir ticaret fırsatları</h2><p>'+(selectedNames?'Aktif sektörler: '+selectedNames+'. ':'Henüz sektör seçmediniz. Hesabım ekranından sektör kümenizi seçin. ')+'Bu ekranda yalnız müşteri için güvenli alanlar gösterilir. Alıcı kimliği ve iletişim bilgileri Tanıştırma Kredisi sonrasında kontrollü doğrulama süreciyle paylaşılır.</p></div><div class="cp-count" id="cpCount">0 fırsat</div></div><div class="cp-access"><span>Kalan Tanıştırma Kredisi: <b id="cpCredits">'+String(e.contact_credits_remaining==null?'Sınırsız':e.contact_credits_remaining)+'</b></span><a href="/account">Sektör / paket ayarları →</a></div><div class="cp-help"><b>Nasıl kullanılır?</b> Ürün ve ülke filtrelerini daraltın, karttaki kaynak kapsamını kontrol edin ve uygun fırsatta “Tanıştırma talebi gönder” düğmesini kullanın. Eksik alanlar tahmin edilmez; “belirtilmemiş” olarak gösterilir.</div><div class="cp-filters"><label>Ürün ara<input id="cpQuery" type="search" placeholder="Örn. pompa, mobilya, laboratuvar..." autocomplete="off"></label><label>Ülke<select id="cpCountry"><option value="">Tüm seçili ülkeler</option></select></label><label>Kaynak kapsamı<select id="cpQuality"><option value="0">Tümü</option><option value="2">En az 2 alan</option><option value="4">En az 4 alan</option><option value="6">6 alan</option></select></label></div><div id="cpResults" class="cp-results"></div>';
   marketList=document.createElement('div');marketList.className='cp-access';marketList.style.flexWrap='wrap';marketList.hidden=currentView!=='markets';
   var resultsNode=panel.querySelector('#cpResults');resultsNode.before(marketList);
-  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total)total.textContent=String(rows.length)}
+  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total){total.textContent=String(rows.length);var label=total.nextElementSibling;if(label)label.textContent='Toplam kayıt';total.title=recordSummary(rows)}}
   installPanel(panel);
   var countrySel=document.getElementById('cpCountry'),qualitySel=document.getElementById('cpQuality'),query=document.getElementById('cpQuery'),results=document.getElementById('cpResults'),count=document.getElementById('cpCount');
   unique(rows,country).filter(function(v){return v.indexOf('henüz netleşmedi')<0}).forEach(function(v){option(countrySel,v)});
@@ -178,7 +185,7 @@ function mount(rows){
 
     var q=query.value.trim().toLocaleLowerCase('tr'),c=countrySel.value,minCoverage=Number(qualitySel.value||0);
     var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)+' '+((scopedItems(o)).map(function(item){return item.product||''}).join(' '))).toLocaleLowerCase('tr');return (!regionFilter||regionOf(o)===regionFilter)&&(!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
-    count.textContent=filtered.length+' fırsat';results.textContent='';
+    count.textContent=recordSummary(filtered);results.textContent='';
     if(!filtered.length){var empty=document.createElement('div');empty.className='cp-empty';if(!e.all_sectors&&!(p.selected_sectors||[]).length)empty.innerHTML='<b>Henüz sektör seçmediniz.</b><br>Hesabım ekranından sektör kümenizi seçtiğinizde uygun fırsatlar burada görünür.';else empty.innerHTML='<b>Bu filtrelerle eşleşen fırsat yok.</b><br>Ürün aramasını temizleyin, ülke filtresini genişletin veya daha sonra yeniden kontrol edin.';results.appendChild(empty);return}
     filtered.slice(page*pageSize,(page+1)*pageSize).forEach(function(o){
       var card=document.createElement('article');card.className='cp-card';
@@ -213,7 +220,7 @@ function mount(rows){
       if(o.supplier_match_status==='capability_only_exact_spec_pending')field(facts,'Tedarik araştırması',String(o.supplier_capability_count)+' üreticinin ürün kabiliyeti kaynakla eşleşti; tam şartname ve teklif onayı bekleniyor',true);
       var foot=document.createElement('div');foot.className='cp-foot';var cov=document.createElement('span');cov.textContent=annex?'Şartname kalemleri okundu':table?'Resmî ilan tablosu okundu':award?'Resmî ihale sonucu':'Kaynak destekli alan: '+coverage(o)+'/'+coverageTotal(o);foot.appendChild(cov);
       var button=document.createElement('button');button.className='cp-unlock';var credits=entitlement().contact_credits_remaining,req=activeRequest(o);var status=document.createElement('div');status.className='cp-contact-msg';
-      if(o.notice_context&&o.notice_context.research_only===true){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=o.notice_context.label_tr}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
+      if(researchRecord(o)){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=(o.notice_context||{}).label_tr||'Sonuç ilanı — yeni alım çağrısı değil'}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
       else if(credits===0){button.textContent='Paket yükselt';button.onclick=function(){window.top.location.href='/pricing'}}
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
       foot.appendChild(button);card.appendChild(foot);card.appendChild(status);results.appendChild(card);
