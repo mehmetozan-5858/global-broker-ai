@@ -85,9 +85,10 @@ function attachQuoteDraft(card,o){
     save.type='button';save.className='cp-unlock';save.textContent='Taslağı indir (.txt)';
     save.onclick=function(){
       var a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\\uFEFF',area.value],{type:'text/plain;charset=utf-8'}));
-      a.href=url;a.download='fiyat-talebi-'+new Date().toISOString().slice(0,10)+'.txt';panel.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000)
+      a.href=url;a.download='fiyat-talebi-'+new Date().toISOString().slice(0,10)+'.txt';host.document.body.appendChild(a);a.click();host.setTimeout(function(){a.remove();host.URL.revokeObjectURL(url)},60000)
     };
-    panel.appendChild(note);panel.appendChild(area);panel.appendChild(save)
+    panel.appendChild(note);panel.appendChild(area);panel.appendChild(save);
+    var copy=document.createElement('button');copy.type='button';copy.className='cp-unlock';copy.textContent='Metni kopyala';copy.onclick=async function(){try{await navigator.clipboard.writeText(area.value);note.textContent='Taslak kopyalandı. Gönderim yapılmadı.'}catch(err){area.focus();area.select();note.textContent='Metin seçildi. Cihazınızın Kopyala komutunu kullanın.'}};panel.appendChild(copy)
   });card.appendChild(panel)
 }
 function recordSummary(list){
