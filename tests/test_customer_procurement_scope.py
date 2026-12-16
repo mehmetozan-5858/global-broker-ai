@@ -28,6 +28,27 @@ class CustomerProcurementScopeTests(unittest.TestCase):
             total += len(view["customer_scope"]["items"])
         self.assertEqual(total, 78)
 
+    def test_ostrov_lots_preserve_identity_and_never_emit_buyer_data(self):
+        row = {"source": "TED", "opportunity_id": "gb_48d76f699c8d07f7da6add929ed1710b",
+               "publication-number": "828133-2026", "form-type": "competition",
+               "competition-termination-proc": False, "buyer_name": "PRIVATE-BUYER",
+               "url": "https://example.invalid/private",
+               "identifier-lot": ["LOT-0001", "LOT-0003", "LOT-0002"],
+               "deadline-receipt-tender-date-lot": ["2026-12-29+01:00"] * 3}
+        projected = project_public_opportunity(row)
+        scope = projected["customer_scope"]
+        self.assertEqual(scope, project_public_opportunity(projected)["customer_scope"])
+        self.assertEqual([item["lot"] for item in scope["items"]], [1,1,1,2,3,3,3,3,3,3,3])
+        self.assertEqual([item["quantity"] for item in scope["items"]][:4], ["1 adet","1 adet","10 adet","2 adet"])
+        self.assertIn("3.850.000 CZK", scope["total_estimate"])
+        self.assertIn("Lot 2: 480.000 CZK; Lot 3: 2.630.000 CZK", scope["review_note"])
+        self.assertIn("10.00", scope["deadline"])
+        self.assertNotIn("PRIVATE-BUYER", json.dumps(projected))
+        for override in ({"form-type": "result"}, {"competition-termination-proc": True},
+                         {"publication-number": "900000-2026"}, {"identifier-lot": ["LOT-0001"]},
+                         {"deadline-receipt-tender-date-lot": ["2026-12-31+01:00"] * 3}):
+            self.assertNotIn("customer_scope", project_public_opportunity({**row, **override}))
+
     def test_unverified_and_wrong_form_do_not_inherit_scope(self):
         raw = {"source":"TED","publication-number":"828220-2026","form-type":"result","customer_scope":{"title":"INJECTED"}}
         self.assertNotIn("customer_scope", project_public_opportunity(raw))

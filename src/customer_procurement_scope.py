@@ -105,6 +105,46 @@ def malawi_scope_revision_changed(row, opportunity_id):
             or (deadline is not None and deadline != expected_deadline))
 
 
+# TED 828133-2026, buyer profile Z2026-064791. The TED Search arrays
+# are ordered 1/3/2; use reviewed lot identities, never size/index guesses.
+_OSTROV_PUBLICATION = "828133-2026"
+_OSTROV_ID = "gb_48d76f699c8d07f7da6add929ed1710b"
+_OSTROV_ITEMS = (
+    (1, "Nakil sedyesi", 1), (1, "Duş sedyesi", 1), (1, "Rehabilitasyon sedyesi", 10),
+    (2, "Sürgü yıkama cihazı", 2),
+    (3, "Denge ve stabilite eğitim sistemi", 1), (3, "Taşınabilir elektroterapi cihazı", 1),
+    (3, "Kombine rehabilitasyon cihazı", 1), (3, "Manyetoterapi cihazı", 1),
+    (3, "Lenf drenaj cihazı", 1), (3, "Diz ve kalça için motorlu eklem hareket cihazı", 2),
+    (3, "Üst ve alt uzuv egzersiz cihazı", 2),
+)
+
+
+def _ostrov_scope(row, opportunity_id, context, number):
+    if (number or (_OSTROV_PUBLICATION if opportunity_id == _OSTROV_ID and row.get("buyer_masked") is True else None)) != _OSTROV_PUBLICATION:
+        return None
+    if (context.get("form_type") != "competition" or context.get("research_only") is True
+            or row.get("competition-termination-proc") not in (None, False)):
+        return None
+    ids = row.get("identifier-lot")
+    if ids is not None and (not isinstance(ids, list) or sorted(str(x) for x in ids) != ["LOT-0001", "LOT-0002", "LOT-0003"]):
+        return None
+    cutoffs = row.get("deadline-receipt-tender-date-lot")
+    if cutoffs is not None and cutoffs != ["2026-12-29+01:00"] * 3:
+        return None
+    return {
+        "title": "Rehabilitasyon sedyeleri, sürgü yıkama ve fizik tedavi ekipmanı",
+        "basis": "reviewed_notice",
+        "item_kind": "scope_groups",
+        "scope_summary": "3 lot · 11 ürün kalemi",
+        "deadline": "29 Aralık 2026, 10.00 (Çekya, UTC+1)",
+        "total_estimate": "3.850.000 CZK (KDV hariç toplam ihale tahmini; birim fiyat değil)",
+        "delivery_summary": "Çekya; kesin teslim adresi ve süresi bu incelemede doğrulanmadı.",
+        "review_note": "Lot tahminleri: Lot 1: 740.000 CZK; Lot 2: 480.000 CZK; Lot 3: 2.630.000 CZK. Teknik uygunluk ve güncel ihale ekleri ayrıca doğrulanmalı.",
+        "items": [{"index": i, "lot": lot, "product": product, "quantity": f"{qty} adet"}
+                  for i, (lot, product, qty) in enumerate(_OSTROV_ITEMS, 1)],
+    }
+
+
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
     if source == "WORLD_BANK":
@@ -123,6 +163,9 @@ def customer_scope(row, opportunity_id, context):
     number = row.get("publication-number")
     if not isinstance(number, str):
         number = _REPROJECTED_IDS.get(opportunity_id) if row.get("buyer_masked") is True else None
+    ostrov = _ostrov_scope(row, opportunity_id, context, number)
+    if ostrov is not None:
+        return ostrov
     checked = NOTICES.get(number)
     if not checked or checked["form_type"] != context.get("form_type") or number not in _NAMES:
         return None
