@@ -57,6 +57,39 @@ function lotReview(o){return Number.isInteger(o.lot_count)&&o.lot_count>0?o.lot_
 function researchRecord(o){
   return !!(o.notice_context && o.notice_context.research_only===true) || reviewed(o).basis==='reviewed_award';
 }
+function quoteDraft(o){
+  if(researchRecord(o))return '';
+  var lines=['FİYAT TALEBİ TASLAĞI · Gönderilmedi', 'Ürün: '+product(o),'Ülke: '+country(o),
+    'Kaynak: '+source(o),'İlanın son teklif tarihi: '+deadline(o),'Miktar bilgisi: '+quantity(o)];
+  var items=scopedItems(o);
+  if(items.length){
+    lines.push('İlgili kalemler (teklif kapsamını ayrıca seçin):');
+    items.forEach(function(item,i){lines.push((item.lot?'Lot '+item.lot:String(i+1))+'. '+(item.product||'Ürün teyidi gerekiyor')+(item.quantity?' — '+item.quantity:''))});
+  }
+  return lines.concat(['','Merhaba,','Yukarıdaki ürünler için karşılayabileceğiniz kalemleri, teknik özellikleri, miktarı ve ölçü birimini teyit eder misiniz?',
+    'Lütfen birim fiyat, para birimi, toplam bedel, vergi ve navlun kapsamı, teslim yeri ve şekli, termin, ödeme koşulları ve fiyat geçerlilik tarihini belirtin.',
+    'Bu talep sipariş veya satın alma taahhüdü oluşturmaz.','',
+    'İç kontrol: Göndermeden önce ilan durumunu, şartnameyi ve teslim koşullarını kontrol edin.']).join('\\n');
+}
+function attachQuoteDraft(card,o){
+  if(researchRecord(o))return;
+  var panel=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='Tedarikçiden fiyat iste · taslak hazırla';
+  panel.style.cssText='margin:12px 0;cursor:pointer';panel.appendChild(summary);
+  panel.addEventListener('toggle',function(){
+    if(!panel.open||panel.childElementCount>1)return;
+    var area=document.createElement('textarea'),save=document.createElement('button'),note=document.createElement('p');
+    area.setAttribute('aria-label','Düzenlenebilir fiyat talebi');area.rows=12;area.style.cssText='box-sizing:border-box;width:100%;font:inherit;margin:8px 0';
+    area.value=quoteDraft(o);
+    note.textContent='Kredi harcanmaz, mesaj gönderilmez. Sayfadan ayrılmadan veya filtre değiştirmeden önce düzenlemelerinizi indirin.';
+    save.type='button';save.className='cp-unlock';save.textContent='Taslağı indir (.txt)';
+    save.onclick=function(){
+      var a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\\uFEFF',area.value],{type:'text/plain;charset=utf-8'}));
+      a.href=url;a.download='fiyat-talebi-'+new Date().toISOString().slice(0,10)+'.txt';panel.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000)
+    };
+    panel.appendChild(note);panel.appendChild(area);panel.appendChild(save)
+  });card.appendChild(panel)
+}
 function recordSummary(list){
   var research=list.filter(researchRecord).length;
   return (list.length-research)+' alım kaydı · '+research+' araştırma kaydı';
@@ -223,7 +256,7 @@ function mount(rows){
       if(researchRecord(o)){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=(o.notice_context||{}).label_tr||'Sonuç ilanı — yeni alım çağrısı değil'}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
       else if(credits===0){button.textContent='Paket yükselt';button.onclick=function(){window.top.location.href='/pricing'}}
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
-      foot.appendChild(button);card.appendChild(foot);card.appendChild(status);results.appendChild(card);
+      foot.appendChild(button);card.appendChild(foot);card.appendChild(status);attachQuoteDraft(card,o);results.appendChild(card);
     });
     if(filtered.length>pageSize){
       var pager=document.createElement('div');pager.className='cp-scope-page';
