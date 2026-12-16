@@ -68,7 +68,8 @@ def _slovenia_current(search, today):
         return []
     row = rows[0]
     cutoff = _open_until(row)
-    if publication_number(row) and cutoff and today <= cutoff <= _SLOVENIA_RECHECK_UNTIL:
+    number = publication_number(row)
+    if number and number != "831939-2026" and cutoff and today <= cutoff <= _SLOVENIA_RECHECK_UNTIL:
         return [row]
     return []
 
