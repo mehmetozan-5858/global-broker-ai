@@ -58,7 +58,7 @@ class TedOpenDiscoveryTests(unittest.TestCase):
                 return {"notices": [old], "totalNoticeCount": 1}
             return discover_ted(search, date(2026, 12, 16), [old], recovery={})
         self.assertEqual(get([new]), [new])
-        for rows in ([], [old, new], [{**new, "form-type": "result"}],
+        for rows in ([], [old], [old, new], [{**new, "form-type": "result"}],
                      [{**new, "competition-termination-proc": True}],
                      [{**new, "deadline-receipt-tender-date-lot": "2026-12-15"}]):
             self.assertEqual(get(rows), [])
