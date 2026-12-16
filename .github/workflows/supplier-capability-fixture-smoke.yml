@@ -1,0 +1,22 @@
+name: Supplier Capability Fixture Smoke
+on:
+  pull_request:
+    paths:
+      - tests/supplier-capability-smoke.cjs
+      - web/opportunity-dossier.js
+      - web/customer-portal.js
+      - .github/workflows/supplier-capability-fixture-smoke.yml
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/supplier-capability-smoke.cjs
