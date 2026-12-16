@@ -69,7 +69,9 @@ def _slovenia_current(search, today):
     row = rows[0]
     cutoff = _open_until(row)
     number = publication_number(row)
-    if number and number != "831939-2026" and cutoff and today <= cutoff <= _SLOVENIA_RECHECK_UNTIL:
+    explicit_nontermination = row.get("competition-termination-proc") is False
+    if (number and number != "831939-2026" and explicit_nontermination
+            and cutoff and today <= cutoff <= _SLOVENIA_RECHECK_UNTIL):
         return [row]
     return []
 
