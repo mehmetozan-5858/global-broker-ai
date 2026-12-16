@@ -179,3 +179,22 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
                        {"submission_deadline_date":"2027-01-20T00:00:00Z"},
                        {"opportunity_id":"OP00487572"}):
             self.assertEqual(self.request([{**row,**change}],["electronics"],["IN"])[1]["count"], 0)
+
+    def test_slovenia_cleaning_products_use_existing_chemicals_entitlement(self):
+        row = {"source":"TED", "opportunity_id":"gb_c477aeda79d702cd03a9c724c40441a7",
+               "publication-number":"868439-2026", "buyer-country":"SVN", "sector_id":"furniture",
+               "goods_status":"goods_candidate", "form-type":"competition",
+               "procedure-identifier":"946b803a-91eb-4bed-8d9b-92a45263fe26",
+               "competition-termination-proc":False, "classification-cpv":["39830000"]*9,
+               "identifier-lot":[f"LOT-{i:04d}" for i in range(1, 9)],
+               "deadline-receipt-tender-date-lot":["2027-01-06+01:00"]*8}
+        status, payload = self.request([row], ["chemicals"], ["SI"])
+        self.assertEqual((status, payload["count"]), (200, 1))
+        projected = payload["opportunities"][0]
+        self.assertTrue(projected["buyer_masked"])
+        self.assertEqual(len(projected["customer_scope"]["items"]), 8)
+        self.assertEqual(self.request([row], ["furniture"], ["SI"])[1]["count"], 0)
+        for change in ({"classification-cpv":["39100000"]}, {"classification-cpv":["39830000","39100000"]},
+                       {"publication-number":"831939-2026"}, {"competition-termination-proc":True},
+                       {"procedure-identifier":"wrong"}):
+            self.assertEqual(self.request([{**row, **change}], ["chemicals"], ["SI"])[1]["count"], 0)
