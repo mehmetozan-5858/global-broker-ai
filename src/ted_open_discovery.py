@@ -10,6 +10,11 @@ from src.opportunity_quality import parse_deadline
 # were rechecked against the official TED Search API in ACTIVE/latest mode.
 # The explicit date bounds stop the recovery after the original tender window.
 _RECOVERY = {"828133-2026": date(2026, 12, 29), "828220-2026": date(2026, 12, 17)}
+# Official TED BT-04 identity links two publication IDs but each has notice-version 1.
+# Fixed end bound: this pilot never creates a long-lived watch or extends a bid.
+_SLOVENIA_PROCEDURE = "946b803a-91eb-4bed-8d9b-92a45263fe26"
+_SLOVENIA_PUBLICATIONS = {"831939-2026", "868439-2026"}
+_SLOVENIA_RECHECK_UNTIL = date(2027, 1, 6)
 _MAX_TRACKED = 120
 _BATCH_SIZE = 30
 
@@ -52,15 +57,41 @@ def _response_rows(response):
     return rows
 
 
-def discover_ted(search, today, previous, *, recovery=None):
+def _slovenia_current(search, today):
+    reply = search(f'procedure-identifier = "{_SLOVENIA_PROCEDURE}"', 2, only_latest=True)
+    rows = _response_rows(reply)
+    if type(reply.get("totalNoticeCount")) is not int or reply["totalNoticeCount"] != len(rows):
+        raise RuntimeError("Incomplete TED procedure recheck; keep last published snapshot")
+    if any(row.get("procedure-identifier") != _SLOVENIA_PROCEDURE for row in rows):
+        raise RuntimeError("Unexpected TED procedure in recheck")
+    if len(rows) != 1:
+        return []
+    row = rows[0]
+    cutoff = _open_until(row)
+    if publication_number(row) and cutoff and today <= cutoff <= _SLOVENIA_RECHECK_UNTIL:
+        return [row]
+    return []
+
+
+def discover_ted(search, today, previous, *, recovery=None, procedure_pilot=True):
     start = today - timedelta(days=14)
     initial = _response_rows(search(f"publication-date >= {start:%Y%m%d} AND publication-date <= {today:%Y%m%d}", 250))
     # A competition explicitly marked terminated is never a fresh or recovered bid.
     initial = [r for r in initial if r.get("competition-termination-proc") in (None, False, "false", [False], ["false"], [])]
+    pilot_checked = procedure_pilot and today <= _SLOVENIA_RECHECK_UNTIL
+    def part_of_pilot(row):
+        return (row.get("procedure-identifier") == _SLOVENIA_PROCEDURE
+                or publication_number(row) in _SLOVENIA_PUBLICATIONS)
+    if pilot_checked:
+        # Do not let an older search page overwrite the authoritative recheck.
+        initial = [r for r in initial if not part_of_pilot(r)]
+        initial = _slovenia_current(search, today) + initial
     found = {publication_number(row) for row in initial}
     tracked = {}
     for row in previous:
         if not isinstance(row, dict) or row.get("buyer_masked") is not True or row.get("source") != "TED":
+            continue
+        if pilot_checked and part_of_pilot(row):
             continue
         number, cutoff = publication_number(row), _open_until(row)
         if number and cutoff and cutoff >= today and number not in found:
