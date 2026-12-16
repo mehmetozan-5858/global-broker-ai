@@ -69,7 +69,7 @@ function quoteDraft(o){
   return lines.concat(['','Merhaba,','Yukarıdaki ürünler için karşılayabileceğiniz kalemleri, teknik özellikleri, miktarı ve ölçü birimini teyit eder misiniz?',
     'Lütfen birim fiyat, para birimi, toplam bedel, vergi ve navlun kapsamı, teslim yeri ve şekli, termin, ödeme koşulları ve fiyat geçerlilik tarihini belirtin.',
     'Bu talep sipariş veya satın alma taahhüdü oluşturmaz.','',
-    'İç kontrol: Göndermeden önce ilan durumunu, şartnameyi ve teslim koşullarını kontrol edin.']).join('\\n');
+    'İç kontrol: Göndermeden önce ilan durumunu, şartnameyi ve teslim koşullarını kontrol edin.']).join(String.fromCharCode(10));
 }
 function attachQuoteDraft(card,o){
   if(researchRecord(o))return;
@@ -84,7 +84,9 @@ function attachQuoteDraft(card,o){
     note.textContent='Kredi harcanmaz, mesaj gönderilmez. Sayfadan ayrılmadan veya filtre değiştirmeden önce düzenlemelerinizi indirin.';
     save.type='button';save.className='cp-unlock';save.textContent='Taslağı indir (.txt)';
     save.onclick=function(){
-      var a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\\uFEFF',area.value],{type:'text/plain;charset=utf-8'}));
+      var host=window;
+      try{if(window.parent.document.getElementById('portal')===window.frameElement)host=window.parent}catch(ignore){}
+      var a=host.document.createElement('a'),url=host.URL.createObjectURL(new host.Blob([String.fromCharCode(65279),area.value],{type:'text/plain;charset=utf-8'}));
       a.href=url;a.download='fiyat-talebi-'+new Date().toISOString().slice(0,10)+'.txt';host.document.body.appendChild(a);a.click();host.setTimeout(function(){a.remove();host.URL.revokeObjectURL(url)},60000)
     };
     panel.appendChild(note);panel.appendChild(area);panel.appendChild(save);
