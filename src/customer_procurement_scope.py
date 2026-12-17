@@ -182,10 +182,31 @@ def _slovenia_scope(row, opportunity_id, context, number):
     }
 
 
+def matches_malawi_transformer_notice(row, opportunity_id):
+    """Match the published notice before applying its country and reviewed table."""
+    return (
+        opportunity_id == "OP00487869"
+        and (row.get("source") or row.get("source_name")) == "WORLD_BANK"
+        and row.get("project_id") == "P502464"
+        and row.get("notice_status") == "Published"
+        and row.get("noticedate") == "16-Dec-2026"
+        and str(row.get("notice_version_no") or "1") == "1"
+        and (row.get("bid_reference_no") or "MW-ESCOM-561435-GO-RFB") == "MW-ESCOM-561435-GO-RFB"
+        and row.get("submission_deadline_date") == "2027-01-18T00:00:00Z"
+        and not row.get("reviewed_scope_stale")
+        and all(
+            not row.get(key) or str(row[key]).strip().upper() in {"MW", "MWI", "MALAWI"}
+            for key in ("buyer-country", "country_code", "country_name", "project_ctry_name", "country")
+        )
+    )
+
+
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
     if source == "WORLD_BANK":
         if malawi_scope_revision_changed(row, opportunity_id):
+            return None
+        if opportunity_id == "OP00487869" and not matches_malawi_transformer_notice(row, opportunity_id):
             return None
         dossier = reviewed_world_bank_dossier(opportunity_id)
         if dossier:
