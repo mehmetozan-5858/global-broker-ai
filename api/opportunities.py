@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 
 from src.public_opportunity_projection import project_public_opportunity
 from src.opportunity_identity import stable_opportunity_id
-from src.customer_procurement_scope import customer_scope
+from src.customer_procurement_scope import customer_scope, matches_malawi_transformer_notice
 from src.portal_country_codes import ISO_ALPHA3_TO_ALPHA2
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://yhzdqrqzjruduohypvqf.supabase.co").rstrip("/")
@@ -155,6 +155,8 @@ def _sector_for(row):
 
 def _country_code(row):
     raw = _text(_pick(row, ["buyer-country", "country_code", "country_name", "project_ctry_name", "country"])).strip()
+    if not raw and matches_malawi_transformer_notice(row, stable_opportunity_id(row)):
+        return "MW"
     if re.fullmatch(r"[A-Za-z]{2}", raw):
         return raw.upper()
     return ISO_ALPHA3_TO_ALPHA2.get(raw.upper()) or COUNTRY_CODES.get(raw.lower(), "")
