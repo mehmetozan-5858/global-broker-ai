@@ -140,6 +140,38 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertEqual(self.request([row], ["machinery"], ["MW"])[1]["count"], 0)
         self.assertEqual(self.request([{**row,"notice_version_no":"2"}], ["electronics"], ["MW"])[1]["count"], 0)
 
+    def test_malawi_transformer_table_and_missing_country_reach_customer(self):
+        row = {"id": "OP00487869", "source": "WORLD_BANK", "project_id": "P502464",
+               "notice_status": "Published", "noticedate": "16-Dec-2026",
+               "submission_deadline_date": "2027-01-18T00:00:00Z",
+               "buyer-country": "", "country_code": "", "sector_id": "electronics",
+               "export_goods_review": {"status": "goods_candidate"}, "buyer_masked": True,
+               "contact_email": "private@example.invalid"}
+        status, body = self.request([row], ["electronics"], ["MW"])
+        self.assertEqual((status, body["count"]), (200, 1))
+        projected = body["opportunities"][0]
+        self.assertEqual(projected["country_code"], "MW")
+        self.assertTrue(projected["buyer_masked"])
+        scope = projected["customer_scope"]
+        self.assertEqual([item["index"] for item in scope["items"]], [1, 2, 3, 5, 6, 7])
+        self.assertEqual([item["quantity"] for item in scope["items"]],
+                         ["59 adet", "140 adet", "151 adet", "15 adet", "43 adet", "42 adet"])
+        self.assertIn("450 ünite", scope["scope_summary"])
+        self.assertIn("10.00", scope["deadline"])
+        self.assertTrue(all(item["delivery_window"] == "180 gün" for item in scope["items"]))
+        self.assertNotIn("total_estimate", scope)
+        self.assertNotIn("private@example", json.dumps(body))
+        self.assertEqual(self.request([row], ["electronics"], ["MZ"])[1]["count"], 0)
+        self.assertEqual(self.request([row], ["furniture"], ["MW"])[1]["count"], 0)
+        for change in ({"notice_status": "Canceled"}, {"project_id": "P000001"},
+                       {"noticedate": "17-Dec-2026"}, {"buyer-country": "Mozambique"},
+                       {"notice_version_no": "2"}, {"bid_reference_no": "different"},
+                       {"submission_deadline_date": "2027-01-19T00:00:00Z"}):
+            changed = {**row, **change}
+            self.assertEqual(self.request([changed], ["electronics"], ["MW"])[1]["count"], 0)
+            unfiltered = self.request([changed], ["electronics"])[1]["opportunities"][0]
+            self.assertNotIn("customer_scope", unfiltered)
+
     def test_eswatini_desktops_enter_electronics_only_with_reviewed_evidence(self):
         row = {'source': 'WORLD_BANK', 'opportunity_id': 'OP00487375',
                'buyer-country': 'Eswatini', 'sector_id': 'furniture',
