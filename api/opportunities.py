@@ -123,6 +123,23 @@ def _sector_for(row):
             and "desktop computers" in _text(product.get("value")).casefold()
             and customer_scope(row, "OP00487375", None)):
         return "electronics"
+    if (row.get("source") == "WORLD_BANK" and row.get("sector_id") == "other"
+            and _country_code(row) == "IN" and stable_opportunity_id(row) == "OP00487571"
+            and isinstance(product, dict) and product.get("status") == "source_backed"
+            and product.get("inferred") is False
+            and "purchase of computers" in _text(product.get("value")).casefold()
+            and customer_scope(row, "OP00487571", None)):
+        return "electronics"
+    # Official CPV 39830000 is cleaning products. Only the exact reviewed
+    # Slovenian revision routes to the existing cleaning chemicals group.
+    cpv = row.get("classification-cpv")
+    if (row.get("source") == "TED" and row.get("sector_id") == "furniture"
+            and row.get("publication-number") == "868439-2026"
+            and _country_code(row) == "SI"
+            and (cpv == "39830000" or (isinstance(cpv, list) and cpv
+                                       and all(v == "39830000" for v in cpv)))
+            and customer_scope(row, stable_opportunity_id(row), {"form_type": row.get("form-type")})):
+        return "chemicals"
     if isinstance(row.get("sector_id"), str) and row["sector_id"] in SECTOR_KEYWORDS:
         return row["sector_id"]
     hay = " ".join([
