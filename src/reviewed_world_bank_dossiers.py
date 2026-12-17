@@ -181,6 +181,28 @@ def reviewed_world_bank_dossier(opportunity_id):
             "review_note": "Merkez sayısı bilgisayar adedi değildir. Teknik şartname ve tedarikçi uygunluğu ayrıca doğrulanmalı.",
             "items": [{"index": 1, "product": "Bilgisayar"}],
         }
+    if opportunity_id == "OP00487869":
+        # World Bank OP00487869, ASCENT Malawi / P502464. The six
+        # rows are item numbers, not lots; item 4 is not in the table.
+        lines = (
+            (1, 11, 59, "Mzuzu"), (2, 11, 140, "Lilongwe"), (3, 11, 151, "Blantyre"),
+            (5, 33, 15, "Mzuzu"), (6, 33, 43, "Lilongwe"), (7, 33, 42, "Blantyre"),
+        )
+        return {
+            "title": "Malavi için 11 kV ve 33 kV kombine transformatör üniteleri",
+            "basis": "reviewed_notice_table",
+            "item_kind": "line_items",
+            "scope_summary": "6 kalem · toplam 450 ünite (350 adet 11 kV, 100 adet 33 kV)",
+            "deadline": "18 Ocak 2027, 10.00 (Malavi, UTC+2)",
+            "delivery_summary": "Mzuzu, Lilongwe ve Blantyre; ilan tablosunda tüm kalemler için 180 gün.",
+            "submission": "Kapalı basılı teklif; elektronik teklif kabul edilmiyor. Teklif güvence beyanı zorunlu.",
+            "review_note": "İlan tablosunda 4 numaralı satır yok. Bütçe ve ayrıntılı teknik şartname açık ilanda doğrulanmadı; 20.000 MWK ücretli teklif dosyası alınmadı.",
+            "items": [
+                {"index": number, "product": f"Kalem {number}: {rating} kV kombine transformatör ünitesi · {city}",
+                 "quantity": f"{quantity} adet", "delivery_window": "180 gün"}
+                for number, rating, quantity, city in lines
+            ],
+        }
     if opportunity_id in REVIEWED_CLOSED_CALLS:
         return deepcopy(_TANZANIA)
     return None
