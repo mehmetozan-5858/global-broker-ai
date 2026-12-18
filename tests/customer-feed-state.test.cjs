@@ -62,3 +62,21 @@ test('failed introduction history leaves the feed readable and retries without s
  assert.equal(card.button.disabled,true);
  assert.deepEqual([reads,feedReads,writes],[2,2,0]);
 });
+
+test('headline separates procurement and research and clears stale counts',()=>{
+ const label={textContent:''};
+ const total={nextElementSibling:label,removeAttribute(name){delete this[name]}};
+ const headline=section("if(window.GBCustomerView){var total=document.getElementById('sOpp')", '\n');
+ const resetStart=source.indexOf("if(window.GBCustomerView){var total=document.getElementById('sOpp')",source.indexOf('function loadState(kind)'));
+ assert.ok(resetStart>0);
+ const reset=source.slice(resetStart,source.indexOf('\n',resetStart));
+ const helpers=section('function researchRecord(', '\n}')+'\n}'+section('function recordSummary(', '\nfunction readableDate');
+ const apply=new Function('window','document','rows',helpers+'\n'+headline+'\nreturn ()=>{'+reset+'}');
+ const clear=apply({GBCustomerView:true},{getElementById:()=>total},[{}, {notice_context:{research_only:true}}]);
+ assert.equal(total.textContent,'2');
+ assert.equal(label.textContent,'1 alım kaydı · 1 araştırma kaydı');
+ clear();
+ assert.equal(total.textContent,'—');
+ assert.equal(label.textContent,'Toplam kayıt');
+ assert.equal(total.title,undefined);
+});
