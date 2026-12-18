@@ -135,7 +135,33 @@ def _malawi():
     }
 
 
+# Eswatini P173151, WB notice v1, checked against the two ESPPRA notice PDFs
+# separately. Fees and guarantees are not product prices or budget.
+_ESWATINI_PRINT = {
+    "OP00487922": ("1. sınıf için basılı matematik destek setleri", "1.500", "200.000", "637.331"),
+    "OP00487927": ("1. sınıf için basılı siSwati ilk okuma destek setleri", "1.000", "150.000", "444.929"),
+}
+
+
+def _eswatini_print(opportunity_id):
+    product, fee, guarantee, estimate = _ESWATINI_PRINT[opportunity_id]
+    return {
+        "title": product,
+        "basis": "reviewed_notice",
+        "item_kind": "scope_groups",
+        "scope_summary": "1. sınıf basılı eğitim setleri; adet ve lot planı açıklanmamış.",
+        "deadline": "29 Ocak 2027, 09.00 (Mbabane, UTC+2)",
+        "delivery_summary": "Mbabane teklif teslim şehri; ürün teslim noktası ve teslim süresi açık duyuruda belirtilmemiş.",
+        "total_estimate": f"{estimate} USD (Dünya Bankası toplam ihale tahmini; set fiyatı değil)",
+        "submission": f"Ulusal açık ihale, tek aşama ve tek zarf; kapalı teklif Mbabane’de fiziken teslim edilir. {guarantee} SZL banka teminatı, teklif geçerliliğini 30 gün aşmalı. Açılış 09.10.",
+        "review_note": f"İngilizce ihale dosyası {fee} SZL ve iade edilmiyor; satın alınmadı. Set adedi, set içeriği ve baskı özellikleri açık duyurudan doğrulanamadı. Açıklama talebi kapanıştan 7 gün önce.",
+        "items": [{"index": 1, "product": product}],
+    }
+
+
 def reviewed_world_bank_dossier(opportunity_id):
+    if opportunity_id in _ESWATINI_PRINT:
+        return _eswatini_print(opportunity_id)
     if opportunity_id == "OP00485428":
         return _mozambique()
     if opportunity_id == "OP00484178":

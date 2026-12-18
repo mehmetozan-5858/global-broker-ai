@@ -4,7 +4,7 @@
 var SB_URL='https://yhzdqrqzjruduohypvqf.supabase.co';
 var SB_KEY='sb_publishable_fFtN0JmDBp8TP01lKJhTFQ_sx6mkt-w';
 var accessState=null;
-var requestState={};
+var requestState=null;
 var regions=['Avrupa','Orta Doğu','Çin / Doğu Asya','ABD / Kuzey Amerika','Asya-Pasifik','Afrika','Diğer Pazarlar'];
 var currentView='home', searchPanel=null, marketList=null, regionFilter=null, resetFilters=null;
 function regionOf(row){return regions.indexOf(row.market_region)>=0?row.market_region:'Diğer Pazarlar'}
@@ -32,7 +32,7 @@ var loading=false;
 async function readJSON(url,options){var controller=new AbortController(),timer=setTimeout(function(){controller.abort()},15000);try{var response=await fetch(url,Object.assign({},options,{signal:controller.signal}));var data;try{data=await response.json()}catch(error){if(response.ok)throw error}return {ok:response.ok,status:response.status,data:data}}finally{clearTimeout(timer)}}
 async function rpc(name,body){var t=token();if(!t)throw {status:401};var result=await readJSON(SB_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});if(!result.ok)throw {status:result.status};return result.data}
 async function loadAccess(){return rpc('my_broker_access',{})}
-async function loadRequests(){var rows=await rpc('my_introduction_requests',{});requestState={};(Array.isArray(rows)?rows:[]).forEach(function(r){if(r&&r.opportunity_id)requestState[r.opportunity_id]=r});return requestState}
+async function loadRequests(){var rows=await rpc('my_introduction_requests',{});if(!Array.isArray(rows)||rows.some(function(r){return !r||typeof r.opportunity_id!=='string'||!r.opportunity_id||typeof r.status!=='string'}))throw new Error('request history');var latest=Object.create(null);rows.forEach(function(r){if(!Object.hasOwn(latest,r.opportunity_id))latest[r.opportunity_id]=r});requestState=latest;return requestState}
 
 function txt(v){return v==null?'':String(v).trim()}
 function safe(v,fallback){var s=txt(v);return s||fallback}
@@ -119,7 +119,7 @@ function preferences(){return accessState&&accessState.preferences||{selected_se
 function allowedByPlan(o){var e=entitlement(),p=preferences(),sec=sectorOf(o),cc=countryCodeOf(o);if(!e.all_sectors){if(!(p.selected_sectors||[]).length)return false;if((p.selected_sectors||[]).indexOf(sec)<0)return false}if((p.selected_countries||[]).length){if(!cc||(p.selected_countries||[]).indexOf(cc)<0)return false}return true}
 function maskedBuyer(){return 'Alıcı kimliği kontrollü tanıştırma ile paylaşılır'}
 function statusLabel(s){return {requested:'Talep alındı',verifying:'Doğrulanıyor',buyer_consent_pending:'Alıcı onayı bekleniyor',approved:'Onaylandı',introduced:'Tanıştırıldı',declined:'Uygun bulunmadı · kredi iade edildi',expired:'Süre doldu · kredi iade edildi',refunded:'Kredi iade edildi'}[s]||'Tanıştırma talebi'}
-function activeRequest(o){return o&&o.opportunity_id?requestState[o.opportunity_id]:null}
+function activeRequest(o){return requestState&&o&&o.opportunity_id?requestState[o.opportunity_id]:null}
 function option(select,value,label){var el=document.createElement('option');el.value=value;el.textContent=label||value;select.appendChild(el)}
 function field(parent,label,value,missing){var row=document.createElement('div');row.className='cp-fact';var k=document.createElement('span');k.className='cp-key';k.textContent=label;var v=document.createElement('strong');v.textContent=value;if(missing)v.className='cp-missing';row.appendChild(k);row.appendChild(v);parent.appendChild(row)}
 function unique(rows,fn){var seen={},list=[];rows.forEach(function(o){var v=fn(o);if(v&&!seen[v]){seen[v]=true;list.push(v)}});return list.sort(function(a,b){return a.localeCompare(b,'tr')})}
@@ -257,6 +257,7 @@ function mount(rows){
       var foot=document.createElement('div');foot.className='cp-foot';var cov=document.createElement('span');cov.textContent=annex?'Şartname kalemleri okundu':table?'Resmî ilan tablosu okundu':award?'Resmî ihale sonucu':'Kaynak destekli alan: '+coverage(o)+'/'+coverageTotal(o);foot.appendChild(cov);
       var button=document.createElement('button');button.className='cp-unlock';var credits=entitlement().contact_credits_remaining,req=activeRequest(o);var status=document.createElement('div');status.className='cp-contact-msg';
       if(researchRecord(o)){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=(o.notice_context||{}).label_tr||'Sonuç ilanı — yeni alım çağrısı değil'}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
+      else if(requestState===null){button.textContent='Talep durumunu yeniden yükle';button.onclick=loadPortal;status.textContent='Tanıştırma talepleri doğrulanamadı.'}
       else if(credits===0){button.textContent='Paket yükselt';button.onclick=function(){window.top.location.href='/pricing'}}
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
       foot.appendChild(button);card.appendChild(foot);card.appendChild(status);attachQuoteDraft(card,o);results.appendChild(card);
@@ -331,10 +332,10 @@ function loadState(kind){
   installPanel(panel);
 }
 async function loadPortal(){
-  if(loading)return;loading=true;requestState={};setHeadlineStats(false);loadState('loading');
+  if(loading)return;loading=true;requestState=null;setHeadlineStats(false);loadState('loading');
   try{
     if(!token())throw {status:401};
-    var results=await Promise.all([loadAccess(),loadRequests().catch(function(){requestState={};return {}})]);
+    var results=await Promise.all([loadAccess(),loadRequests().catch(function(){return null})]);
     accessState=results[0];if(!accessState||!accessState.entitlement||typeof accessState.entitlement!=='object'||Array.isArray(accessState.entitlement))throw new Error('access');
     if(accessState.entitlement.active===false)throw {status:403};
     if(needsFirstSector(accessState)){firstSector();return}
