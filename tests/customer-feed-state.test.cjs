@@ -13,7 +13,7 @@ function harness({status=503,payload={},noToken=false,network=false,hung=false,i
   feedCalls++;if(network)throw Error('PRIVATE NETWORK ERROR');return response(status,payload);
  };
  const context={window:{},document:{getElementById:id=>ids.get(id)||null,createElement:element,head:{appendChild(){}}},localStorage:{getItem:()=>noToken?'':'synthetic-fixture'},fetch,AbortController,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),console};
- vm.runInNewContext(source.replace('style();loadPortal();','window.historyFixture={state:()=>requestState,loadRequests,activeRequest};style();loadPortal();'),context);
+ vm.runInNewContext(source.replace('style();loadPortal();','window.historyFixture={state:()=>requestState,loadRequests,activeRequest,deadline};style();loadPortal();'),context);
  return {ids,all,timers,context,writes:()=>writes,text:()=>{const walk=n=>n.textContent+' '+n.children.map(walk).join(' ');return walk(ids.get('customerSearch'))},feedCalls:()=>feedCalls,rpcCalls:()=>rpcCalls};
 }
 for(const [status,label] of [[401,'Yeniden giriş yapın'],[403,'Hesap erişiminizi kontrol edin'],[429,'İstek sınırına ulaşıldı'],[503,'Fırsatlar yüklenemedi']]){
@@ -35,4 +35,12 @@ test('history retry keeps the newest request when an older refunded record also 
  await h.context.window.historyFixture.loadRequests();
  assert.equal(h.context.window.historyFixture.activeRequest(row).status,'requested');
  assert.equal(h.writes(),0);
+});
+
+test('official local clock supplements the date, never overrides reviewed deadline',()=>{
+ const {deadline}=harness({noToken:true}).context.window.historyFixture;
+ const row={deadline:'2027-01-29T00:00:00Z',world_bank_bid_terms:{bid_closing_time_local:'09:00'}};
+ assert.equal(deadline(row),'29 Ocak 2027 · 09:00 (yerel saat)');
+ assert.equal(deadline({...row,customer_scope:{deadline:'29 Ocak 2027, 09.00 (Mbabane, UTC+2)'}}),'29 Ocak 2027, 09.00 (Mbabane, UTC+2)');
+ assert.equal(deadline({...row,world_bank_bid_terms:{bid_closing_time_local:'25:00'}}),'29 Ocak 2027');
 });

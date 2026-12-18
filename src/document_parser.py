@@ -317,10 +317,11 @@ def _try_attachment(url: str, attempts: list[dict[str, Any]], extracted_parts: l
 def _world_bank_notice(item: dict[str, Any], attempts: list[dict[str, Any]], parts: list[str],
                        discovered: list[str] | None = None, attachment_labels: dict[str, str] | None = None) -> bool:
     """Read only an exact-ID official notice, never arbitrary API search hits."""
+    item.pop("source_world_bank_bid_terms", None)
     identity = item.get("id")
     if item.get("source") != "WORLD_BANK" or not isinstance(identity, str) or not re.fullmatch(r"OP[0-9]{8}", identity):
         return False
-    query = urllib.parse.urlencode({"format": "json", "rows": 2, "qterm": identity, "fl": "id,notice_text"})
+    query = urllib.parse.urlencode({"format": "json", "rows": 2, "qterm": identity, "fl": "id,notice_text,notice_status,notice_type,notice_version_no,submission_deadline_date,project_ctry_name"})
     url = "https://search.worldbank.org/api/v2/procnotices?" + query
     attempt = {"url": url, "status": "pending", "source": "source_page", "notice_id": identity}
     try:
@@ -343,6 +344,8 @@ def _world_bank_notice(item: dict[str, Any], attempts: list[dict[str, Any]], par
         _append_text(parts, text)
         from src.world_bank_line_items import annotate as annotate_line_items
         annotate_line_items(item, text, final_url)
+        from src.world_bank_bid_terms import annotate as annotate_bid_terms
+        annotate_bid_terms(item, matches[0], text)
         # A notice may describe several lots. Keep the text available for review
         # while refusing automatic promotion of a single aggregate scope.
         if re.search(r"\blots?\b", text, re.I):

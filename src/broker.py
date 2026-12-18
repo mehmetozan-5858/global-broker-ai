@@ -11,6 +11,7 @@ else:
     from exportable_goods import classify as classify_exportable_goods
 from src.ted_search_fields import apply_search_fields
 from src.ted_open_discovery import discover_ted, read_previous_masked_rows
+from src.world_bank_public_facts import estimate_from_official_search
 from datetime import date, timedelta
 from urllib.error import HTTPError
 
@@ -261,7 +262,7 @@ def score(row):
 
 def world_bank_search(limit: int = 200):
     """Public World Bank procurement notices. Fail closed: no synthetic rows."""
-    params=urllib.parse.urlencode({"format":"json","rows":limit,"os":0,"srce":"both","srt":"submission_deadline_date","order":"desc","apilang":"en","fl":"id,notice_type,noticedate,notice_status,submission_deadline_date,project_ctry_name,project_id,project_name,bid_description,procurement_group,procurement_method_name,contact_organization"})
+    params=urllib.parse.urlencode({"format":"json","rows":limit,"os":0,"srce":"both","srt":"submission_deadline_date","order":"desc","apilang":"en","fl":"id,notice_type,noticedate,notice_status,submission_deadline_date,project_ctry_name,project_id,project_name,bid_description,procurement_group,procurement_method_name,contact_organization,notice_version_no,bid_estimate_amount,bid_currency_code"})
     req=urllib.request.Request(WORLD_BANK_URL+"?"+params,headers={"User-Agent":"GlobalBrokerAI/1.0","Accept":"application/json"})
     try:
         with urllib.request.urlopen(req,timeout=40) as r:
@@ -278,6 +279,11 @@ def normalize_world_bank(n):
     deadline=text_of(n.get("submission_deadline_date") or n.get("deadline_date") or n.get("deadline") or n.get("closing_date"))
     buyer=text_of(n.get("contact_organization") or n.get("borrower") or n.get("agency"))
     item=dict(n)
+    for key in ("bid_estimate_amount", "bid_currency_code", "world_bank_notice_estimate"):
+        item.pop(key, None)
+    estimate=estimate_from_official_search(n)
+    if estimate:
+        item["world_bank_notice_estimate"]=estimate
     # A multi-country project region is not an individual procurement country.
     regions={"africa","western and central africa","eastern and southern africa","east asia and pacific","europe and central asia","latin america and caribbean","middle east and north africa","south asia","world","regional","caribbean","pacific islands","oecs countries"}
     if country.strip().casefold() in regions:

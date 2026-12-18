@@ -16,6 +16,8 @@ from typing import Any
 from src.opportunity_identity import stable_opportunity_id
 from src.ted_search_fields import notice_context
 from src.customer_procurement_scope import customer_scope, malawi_scope_revision_changed
+from src.world_bank_public_facts import customer_estimate as world_bank_customer_estimate
+from src.world_bank_bid_terms import customer_bid_terms
 
 BUYER_DISPLAY = "Alıcı kimliği kontrollü tanıştırma ile paylaşılır"
 
@@ -146,6 +148,12 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
         if positive and isinstance(currency, str) and re.fullmatch(r"[A-Z]{3}", currency) and str(row.get("estimated_value")) == str(amount) and row.get("budget_currency") == currency:
             result["estimated_budget"] = str(amount)
             result["budget_currency"] = currency
+    bid_terms = customer_bid_terms(row)
+    if bid_terms:
+        result["world_bank_bid_terms"] = bid_terms
+    wb_estimate = world_bank_customer_estimate(row)
+    if wb_estimate and "estimated_budget" not in result:
+        result.update(wb_estimate)
     # The publication pipeline may retain this bounded public summary after it
     # removes the private XML documents and provenance excerpts from its snapshot.
     public_terms = row.get("public_source_terms")
@@ -153,7 +161,8 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
         # A previous projection contains the validated notice estimate only.
         public_terms = {"kind": "notice_estimate", "estimated_budget": row.get("estimated_budget"),
                         "budget_currency": row.get("budget_currency")}
-    if isinstance(public_terms, dict) and public_terms.get("kind") == "notice_estimate":
+    if ((row.get("source") or row.get("source_name")) != "WORLD_BANK"
+            and isinstance(public_terms, dict) and public_terms.get("kind") == "notice_estimate"):
         amount = public_terms.get("estimated_budget")
         currency = public_terms.get("budget_currency")
         try:

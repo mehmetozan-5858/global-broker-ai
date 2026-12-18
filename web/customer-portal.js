@@ -103,7 +103,12 @@ function readableDate(value){
   var months=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   return m&&months[Number(m[2])-1]?Number(m[3])+' '+months[Number(m[2])-1]+' '+m[1]:raw;
 }
-function deadline(o){return safe(readableDate(reviewed(o).deadline||o.deadline),'Son tarih kaynakta belirtilmemiş')}
+function deadline(o){
+  var reviewedDate=reviewed(o).deadline;
+  var date=safe(readableDate(reviewedDate||o.deadline),'Son tarih kaynakta belirtilmemiş');
+  var local=(o.world_bank_bid_terms||{}).bid_closing_time_local;
+  return !reviewedDate&&o.deadline&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(local||'')?date+' · '+local+' (yerel saat)':date;
+}
 function delivery(o){return safe(reviewed(o).delivery_summary||o.delivery_term,'Teslim / Incoterm bilgisi belirtilmemiş')}
 function source(o){var raw=safe(o.source_name||o.source_type,'Kaynak belirtilmemiş');return {WORLD_BANK:'Dünya Bankası',TED:'AB İhale Bülteni (TED)',SAM_GOV:'SAM.gov'}[raw]||raw}
 function opportunityType(o){var raw=safe(o.opportunity_type,'Fırsat türü belirtilmemiş');return {'FİZİKSEL_MAL_ADAYI':'Fiziksel ürün alımı','FIZIKSEL_MAL_ADAYI':'Fiziksel ürün alımı'}[raw]||raw}
@@ -143,6 +148,15 @@ function detailsFor(o){
   if(scope.total_estimate)field(body,'İhalenin toplam tahmini',scope.total_estimate,false);
   else if(o.estimated_budget&&o.budget_currency&&!o.lot_selection_required&&scope.basis!=='reviewed_award')field(body,'İlan tahmini',o.estimated_budget+' '+o.budget_currency,false);
   if(scope.submission)field(body,'Teklif teslimi',scope.submission,false);
+  var automatic=o.world_bank_bid_terms||{};
+  if(!scope.submission&&automatic.bid_submission_mode==='physical_only')field(body,'Teklif teslimi','Fiziki teklif; elektronik teklif kabul edilmiyor.',false);
+  if(!scope.submission&&automatic.bid_submission_mode==='physical_submission_stated')field(body,'Teklif teslimi','Resmî duyuruda fiziki teklif teslimi tarif ediliyor.',false);
+  if(!scope.submission&&automatic.bid_security_type==='declaration_required')field(body,'Teklif güvencesi','Güvence beyanı isteniyor.',false);
+  var sourceMoney=function(v){return typeof v==='string'&&/^[0-9]{1,9}(\.[0-9]{1,2})?$/.test(v)&&Number(v)>0?Number(v).toLocaleString('tr-TR')+' SZL':''};
+  var guarantee=sourceMoney(automatic.bid_security_szl),fee=sourceMoney(automatic.document_fee_szl);
+  if(!scope.submission&&automatic.bid_security_type==='bank_guarantee_required')field(body,'Teklif teminatı',guarantee?guarantee+' banka teminatı':'Banka teminatı isteniyor.',false);
+  if(!scope.review_note&&automatic.document_fee_conflict===true)field(body,'İhale dosyası ücreti','Kaynakta rakam ve yazı uyuşmuyor; tutar gösterilmiyor.',true);
+  else if(!scope.review_note&&fee)field(body,'İhale dosyası ücreti',fee+' (iade edilmez)',false);
   if(items.length){
     var list=document.createElement('ol');list.className='cp-scope-items';
     items.forEach(function(item){
