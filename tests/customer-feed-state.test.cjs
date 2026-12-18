@@ -23,3 +23,42 @@ test('network errors and malformed successful payloads never become empty lists'
 test('non-JSON unauthorized response still prompts login',async()=>{const h=harness({status:401,invalidJSON:true});await flush();assert.match(h.text(),/Yeniden giriş yapın/)});
 test('bounded access requests abort and release all timers',async()=>{const h=harness({hung:true});assert.ok(h.timers.size>0);for(const timer of [...h.timers.values()]){assert.equal(timer.ms,15000);timer.fn()}await flush();assert.match(h.text(),/Fırsatlar yüklenemedi/);assert.equal(h.timers.size,0)});
 test('rapid retry clicks start one additional read and no writes',async()=>{const h=harness();await flush();const retry=h.all.find(n=>n.tag==='button');retry.onclick();retry.onclick();await flush();assert.equal(h.feedCalls(),2);assert.equal(h.rpcCalls(),4);assert.equal(h.timers.size,0);assert.match(h.text(),/Fırsatlar yüklenemedi/)});
+
+function section(start,end){
+ const offset=source.indexOf(start);
+ const finish=source.indexOf(end,offset);
+ assert.ok(offset>=0&&finish>offset);
+ return source.slice(offset,finish);
+}
+
+test('failed introduction history leaves the feed readable and retries without spending credit',async()=>{
+ let reads=0,feedReads=0,writes=0,card;
+ const opportunity={opportunity_id:'fixture'};
+ const history=section('async function loadRequests()', '\n');
+ const active=section('function activeRequest(', '\n');
+ const load=section('async function loadPortal()', '\nif(window.GBCustomerView)');
+ const action=section("if(researchRecord(o)){button.textContent=", "foot.appendChild(button)");
+ const run=new Function('rpc','loadAccess','readJSON','token','mount','requestIntroduction',
+   'needsFirstSector','loadState','setHeadlineStats','researchRecord','statusLabel',
+   'var loading=false,requestState=null,accessState;\n'+history+'\n'+active+'\n'+load+
+   '\nfunction makeCard(o){const button={},status={},credits=2,req=activeRequest(o);'+action+
+   'return {button,status}}\nreturn {loadPortal,makeCard};')(
+   async name=>{
+     assert.equal(name,'my_introduction_requests');
+     if(++reads===1)throw {status:503};
+     return [{opportunity_id:'fixture',status:'requested'}];
+   },
+   async()=>({entitlement:{active:true}}),
+   async()=>{feedReads++;return {ok:true,data:{opportunities:[opportunity]}}},
+   ()=>'synthetic',
+   rows=>{card=run.makeCard(rows[0])},
+   ()=>{writes++},
+   ()=>false,()=>{},()=>{},()=>false,()=> 'Talep alındı'
+ );
+ await run.loadPortal();
+ assert.equal(card.button.textContent,'Talep durumunu yeniden yükle');
+ await card.button.onclick();
+ assert.equal(card.button.textContent,'Talep alındı');
+ assert.equal(card.button.disabled,true);
+ assert.deepEqual([reads,feedReads,writes],[2,2,0]);
+});
