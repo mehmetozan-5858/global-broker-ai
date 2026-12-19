@@ -13,7 +13,7 @@ function harness({status=503,payload={},noToken=false,network=false,hung=false,i
   feedCalls++;if(network)throw Error('PRIVATE NETWORK ERROR');return response(status,payload);
  };
  const context={window:{},document:{getElementById:id=>ids.get(id)||null,createElement:element,head:{appendChild(){}}},localStorage:{getItem:()=>noToken?'':'synthetic-fixture'},fetch,AbortController,setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId},clearTimeout:id=>timers.delete(id),console};
- vm.runInNewContext(source.replace('style();loadPortal();','window.historyFixture={state:()=>requestState,loadRequests,activeRequest,deadline};style();loadPortal();'),context);
+ vm.runInNewContext(source.replace('style();loadPortal();','window.historyFixture={state:()=>requestState,loadRequests,activeRequest,deadline,deadlineLabel,quoteDraft};style();loadPortal();'),context);
  return {ids,all,timers,context,writes:()=>writes,text:()=>{const walk=n=>n.textContent+' '+n.children.map(walk).join(' ');return walk(ids.get('customerSearch'))},feedCalls:()=>feedCalls,rpcCalls:()=>rpcCalls};
 }
 for(const [status,label] of [[401,'Yeniden giriş yapın'],[403,'Hesap erişiminizi kontrol edin'],[429,'İstek sınırına ulaşıldı'],[503,'Fırsatlar yüklenemedi']]){
@@ -43,4 +43,17 @@ test('official local clock supplements the date, never overrides reviewed deadli
  assert.equal(deadline(row),'29 Ocak 2027 · 09:00 (yerel saat)');
  assert.equal(deadline({...row,customer_scope:{deadline:'29 Ocak 2027, 09.00 (Mbabane, UTC+2)'}}),'29 Ocak 2027, 09.00 (Mbabane, UTC+2)');
  assert.equal(deadline({...row,world_bank_bid_terms:{bid_closing_time_local:'25:00'}}),'29 Ocak 2027');
+});
+
+test('TED mixed dates are qualified in customer cards and quote drafts without replacing reviewed dates',()=>{
+ const {deadline,deadlineLabel,quoteDraft}=harness({noToken:true}).context.window.historyFixture;
+ const row={ted_earliest_lot_date:'2027-01-21',notice_context:{research_only:false}};
+ assert.equal(deadline(row),'21 Ocak 2027 · Kaleme göre değişir');
+ assert.equal(deadlineLabel(row),'En erken kalem tarihi');
+ assert.match(quoteDraft(row),/^En erken kalem tarihi: 21 Ocak 2027 · Kaleme göre değişir$/m);
+ assert.doesNotMatch(quoteDraft(row),/İlanın son teklif tarihi|01:00/);
+ const reviewed={...row,customer_scope:{deadline:'22 Ocak 2027, 10.00'}};
+ assert.equal(deadline(reviewed),'22 Ocak 2027, 10.00');
+ assert.equal(deadlineLabel(reviewed),'Son teklif tarihi');
+ assert.equal(quoteDraft({...row,notice_context:{research_only:true}}),'');
 });

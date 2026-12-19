@@ -60,7 +60,7 @@ function researchRecord(o){
 function quoteDraft(o){
   if(researchRecord(o))return '';
   var lines=['FİYAT TALEBİ TASLAĞI · Gönderilmedi', 'Ürün: '+product(o),'Ülke: '+country(o),
-    'Kaynak: '+source(o),'İlanın son teklif tarihi: '+deadline(o),'Miktar bilgisi: '+quantity(o)];
+    'Kaynak: '+source(o),(earliestLotDate(o)?deadlineLabel(o):'İlanın son teklif tarihi')+': '+deadline(o),'Miktar bilgisi: '+quantity(o)];
   var items=scopedItems(o);
   if(items.length){
     lines.push('İlgili kalemler (teklif kapsamını ayrıca seçin):');
@@ -103,8 +103,15 @@ function readableDate(value){
   var months=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   return m&&months[Number(m[2])-1]?Number(m[3])+' '+months[Number(m[2])-1]+' '+m[1]:raw;
 }
+function earliestLotDate(o){
+  var raw=o.ted_earliest_lot_date;
+  return !reviewed(o).deadline&&typeof raw==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw)?raw:'';
+}
+function deadlineLabel(o){return earliestLotDate(o)?'En erken kalem tarihi':'Son teklif tarihi'}
 function deadline(o){
   var reviewedDate=reviewed(o).deadline;
+  var earliest=earliestLotDate(o);
+  if(earliest)return readableDate(earliest)+' · Kaleme göre değişir';
   var date=safe(readableDate(reviewedDate||o.deadline),'Son tarih kaynakta belirtilmemiş');
   var local=(o.world_bank_bid_terms||{}).bid_closing_time_local;
   return !reviewedDate&&o.deadline&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(local||'')?date+' · '+local+' (yerel saat)':date;
@@ -143,7 +150,7 @@ function detailsFor(o){
   field(body,'Teslim yeri',scope.delivery_summary||(scope.delivery_city?scope.delivery_city+' · '+country(o):country(o)),!scope.delivery_summary&&!scope.delivery_city&&!o.country);
   if(scope.scope_summary)field(body,'Alım kapsamı',scope.scope_summary,false);
   else field(body,'Miktar',quantity(o),!o.approx_quantity);
-  if(scope.basis!=='reviewed_award')field(body,'Son teklif tarihi',deadline(o),!scope.deadline&&!o.deadline);
+  if(scope.basis!=='reviewed_award'&&(o.source_name!=='TED'||!researchRecord(o)))field(body,deadlineLabel(o),deadline(o),!scope.deadline&&!o.deadline&&!earliestLotDate(o));
   if(scope.signed_value)field(body,'Sonuç',scope.signed_value,false);
   if(scope.total_estimate)field(body,'İhalenin toplam tahmini',scope.total_estimate,false);
   else if(o.estimated_budget&&o.budget_currency&&!o.lot_selection_required&&scope.basis!=='reviewed_award')field(body,'İlan tahmini',o.estimated_budget+' '+o.budget_currency,false);
@@ -254,7 +261,7 @@ function mount(rows){
         field(facts,'Sözleşme bedeli',scope.signed_value,false);
       }else{
         field(facts,'Alıcı',maskedBuyer(),true);field(facts,'Yaklaşık miktar',quantity(o),!o.approx_quantity);
-        field(facts,'Son teklif tarihi',deadline(o),!scope.deadline&&!o.deadline);
+        if(!researchRecord(o)||o.source_name!=='TED')field(facts,deadlineLabel(o),deadline(o),!scope.deadline&&!o.deadline&&!earliestLotDate(o));
         field(facts,'İlanın tahmini bütçesi',scope.total_estimate||(o.lot_selection_required?'Kalem kapsamı inceleme bekliyor':o.estimated_budget&&o.budget_currency?o.estimated_budget+' '+o.budget_currency:'Bütçe kaynakta belirtilmemiş'),!scope.total_estimate&&!o.estimated_budget);
         if(o.lot_selection_required)field(facts,'İhale kalemleri',lotReview(o),true);
         field(facts,'Teslim / Incoterm',delivery(o),!o.delivery_term);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
+from datetime import date, datetime
 import sys
 from pathlib import Path
 from typing import Any
@@ -69,6 +69,52 @@ def infer_sector(row: dict[str, Any]) -> str:
         if any(word in haystack for word in words):
             return sector
     return "other"
+
+
+_TED_DATE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?:Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+-]14:00)?")
+
+
+def _ted_calendar_date(value: Any, *, projected: bool = False) -> str | None:
+    if not isinstance(value, str):
+        return None
+    match = _TED_DATE.fullmatch(value)
+    if not match or (projected and match[1] != value):
+        return None
+    try:
+        return date.fromisoformat(match[1]).isoformat()
+    except ValueError:
+        return None
+
+
+def _apply_ted_deadline(row: dict[str, Any], result: dict[str, Any]) -> None:
+    if result.get("source_name") != "TED":
+        return
+    if (result.get("notice_context") or {}).get("research_only") is True:
+        result.pop("deadline", None)
+        return
+    count = result.get("lot_count")
+    if type(count) is not int or count < 2 or result.get("lot_selection_required") is not True:
+        return
+    result.pop("deadline", None)
+    field = "deadline-receipt-tender-date-lot"
+    raw = row.get(field)
+    if isinstance(raw, list) and len(raw) == count <= 500:
+        dates = {_ted_calendar_date(value) for value in raw}
+        if None not in dates:
+            if len(dates) == 1:
+                result["deadline"] = dates.pop()
+            else:
+                # An aggregate date only. The search response does not tie dates
+                # to lot identifiers, and its timezone offsets are not clock times.
+                result["ted_earliest_lot_date"] = min(dates)
+    elif field not in row and row.get("buyer_masked") is True and row.get("goods_status") == "goods_candidate":
+        # A previously projected feed only preserves validated calendar dates.
+        earliest = _ted_calendar_date(row.get("ted_earliest_lot_date"), projected=True)
+        deadline = _ted_calendar_date(row.get("deadline"), projected=True)
+        if earliest and row.get("deadline") is None:
+            result["ted_earliest_lot_date"] = earliest
+        elif deadline and row.get("ted_earliest_lot_date") is None:
+            result["deadline"] = deadline
 
 
 def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = None) -> dict[str, Any]:
@@ -229,6 +275,7 @@ def project_public_opportunity(row: dict[str, Any], *, sector_id: str | None = N
             result["notice_context"] = {"form_type": "result", "label_tr": "Sonuç yayımlandı; yeni teklif alınmıyor.", "research_only": True}
             result["status"] = "closed"
             result.pop("deadline", None)
+    _apply_ted_deadline(row, result)
     completion = row.get("data_completion")
     missing = completion.get("missing_fields") if isinstance(completion, dict) else row.get("dossier_missing_fields")
     if isinstance(missing, list):

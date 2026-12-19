@@ -45,6 +45,38 @@ class CustomerFeedAPIRoundtripTests(unittest.TestCase):
         self.assertNotIn('Private Fixture Buyer', json.dumps(body))
         self.assertNotIn('fixture@example', json.dumps(body))
 
+    def test_ted_lot_dates_roundtrip_without_associating_parallel_arrays(self):
+        field = 'deadline-receipt-tender-date-lot'
+        raw = {'id':'ted-fixture', 'source':'TED','form-type':'competition',
+               'ted_lot_count':2,'ted_lot_selection_required':True,
+               'sector_id':'medical','export_goods_review':{'status':'goods_candidate'},
+               'buyer_name':'Private Fixture Buyer','deadline':'2027-02-01'}
+        for values, deadline, earliest in (
+            (['2027-01-22+01:00','2027-01-21+01:00'],None,'2027-01-21'),
+            (['2027-01-22+01:00','2027-01-22+01:00'],'2027-01-22',None),
+            (['2027-01-22+01:00'],None,None),
+            (['2027-01-22+01:00','2027-02-29+01:00'],None,None),
+            (['2027-01-22+01:00','2027-01-22+14:10'],None,None),
+            (['2027-01-22+01:00',None],None,None),
+            ('2027-01-22+01:00 2027-01-21+01:00',None,None),
+        ):
+            row = {**raw,field:values}
+            projected = project_public_feed({'opportunities':[row]})['opportunities']
+            for batch in ([row],projected):
+                status, body = self.request(batch, ['medical'])
+                self.assertEqual(status,200)
+                view = body['opportunities'][0]
+                self.assertEqual((view.get('deadline'),view.get('ted_earliest_lot_date')),
+                                 (deadline,earliest))
+                self.assertTrue(view['buyer_masked'])
+                self.assertNotIn(field,view)
+                self.assertNotIn('Private Fixture Buyer',json.dumps(view))
+        row = {**raw,'form-type':'result',field:['2027-01-22','2027-01-21']}
+        view = self.request([row],['medical'])[1]['opportunities'][0]
+        self.assertTrue(view['notice_context']['research_only'])
+        self.assertNotIn('deadline',view)
+        self.assertNotIn('ted_earliest_lot_date',view)
+
     def test_sector_and_country_restrictions_still_apply_to_masked_snapshot(self):
         rows = project_public_feed({'opportunities':self.rows()})['opportunities']
         for sectors, countries in [(['medical'], []), (['machinery'], ['FR']), ([], [])]:
