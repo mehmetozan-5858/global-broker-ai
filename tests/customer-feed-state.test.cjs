@@ -80,3 +80,22 @@ test('headline separates procurement and research and clears stale counts',()=>{
  assert.equal(label.textContent,'Toplam kayıt');
  assert.equal(total.title,undefined);
 });
+
+test('lot details show only deadlines that differ from the notice', () => {
+ const element = () => ({
+  children: [],
+  appendChild(child) { this.children.push(child); },
+ });
+ const renderLots = new Function('document', 'items', 'scope', 'o', 'body',
+  section('function txt(', '\n') + '\n' +
+  section('function readableDate(', '\nfunction deadline(') + '\n' +
+  section('  if(items.length){\n    var list=', "\n  var note=document.createElement('p');"));
+ const body = element();
+ renderLots({createElement: element}, [
+  {lot: 1, deadline: '2026-12-28', quantity: '12 adet'},
+  {lot: 2, deadline: '2026-12-29T00:00:00.000Z', quantity: '5 adet'},
+  {lot: 3, quantity: '3 adet'},
+ ], {deadline: '2026-12-29'}, {deadline: '2026-12-28'}, body);
+ const facts = body.children[0].children.map(row => row.children[1].textContent);
+ assert.deepEqual(facts, ['Miktar: 12 adet · Kalem son tarihi: 28 Aralık 2026', 'Miktar: 5 adet', 'Miktar: 3 adet']);
+});
