@@ -149,7 +149,7 @@ function detailsFor(o){
       var row=document.createElement('li'),heading=document.createElement('strong');
       heading.textContent=(item.lot?'Lot '+item.lot+' · ':'')+(txt(item.product)||'Ürün adı resmî özet metninde belirtilmemiş');row.appendChild(heading);
       var facts=document.createElement('small');
-      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,item.deadline&&!scope.deadline&&'Tarih: '+item.deadline,item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
+      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,txt(item.deadline)&&readableDate(item.deadline)!==readableDate(scope.deadline||o.deadline)&&'Kalem son tarihi: '+readableDate(item.deadline),item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
       if(facts.textContent)row.appendChild(facts);
       if(item.conflict){var warning=document.createElement('p');warning.className='cp-contact-msg';warning.textContent=item.conflict;row.appendChild(warning);}
       if(Array.isArray(item.delivery_lines)&&item.delivery_lines.length){
