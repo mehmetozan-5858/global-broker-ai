@@ -99,3 +99,18 @@ test('lot details show only deadlines that differ from the notice', () => {
  const facts = body.children[0].children.map(row => row.children[1].textContent);
  assert.deepEqual(facts, ['Miktar: 12 adet · Kalem son tarihi: 28 Aralık 2026', 'Miktar: 5 adet', 'Miktar: 3 adet']);
 });
+
+test('delivery location requires an explicit source summary or city', () => {
+ const render = new Function('scope', 'o', 'body', 'field',
+  section('function txt(', '\n') + '\n' +
+  section('  var deliveryPlace=', '\n  if(scope.scope_summary)'));
+ const opportunity = {country:'Çekya', country_code:'CZ'};
+ const read = scope => {
+  const fields = [];
+  render(scope, opportunity, null, (_, label, value, missing) => fields.push([label, value, missing]));
+  return fields;
+ };
+ assert.deepEqual(read({}), [['Teslim yeri', 'Teslim yeri kaynakta belirtilmemiş', true]]);
+ assert.deepEqual(read({delivery_summary:' ', delivery_city:'Ostrov'}), [['Teslim yeri', 'Ostrov', false]]);
+ assert.deepEqual(read({delivery_summary:'Depo A', delivery_city:'Ostrov'}), [['Teslim yeri', 'Depo A', false]]);
+});
