@@ -135,7 +135,8 @@ function detailsFor(o){
   field(body,'Ürün / ne isteniyor?',product(o),!o.product_name);
   if(o.product_detail&&o.product_name&&product(o)!==o.product_name)field(body,'Ürün grubu',o.product_name,false);
   field(body,'Kaynak',source(o),!o.source_name&&!o.source_type);
-  field(body,'Teslim yeri',scope.delivery_summary||(scope.delivery_city?scope.delivery_city+' · '+country(o):country(o)),!scope.delivery_summary&&!scope.delivery_city&&!o.country);
+  var deliveryPlace=txt(scope.delivery_summary)||txt(scope.delivery_city);
+  field(body,'Teslim yeri',deliveryPlace||'Teslim yeri kaynakta belirtilmemiş',!deliveryPlace);
   if(scope.scope_summary)field(body,'Alım kapsamı',scope.scope_summary,false);
   else field(body,'Miktar',quantity(o),!o.approx_quantity);
   if(scope.basis!=='reviewed_award')field(body,'Son teklif tarihi',deadline(o),!scope.deadline&&!o.deadline);
