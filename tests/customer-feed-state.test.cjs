@@ -101,6 +101,18 @@ test('lot details show only deadlines that differ from the notice', () => {
  ], {deadline: '2026-12-29'}, {deadline: '2026-12-28'}, body);
  const facts = body.children[0].children.map(row => row.children[1].textContent);
  assert.deepEqual(facts, ['Miktar: 12 adet · Kalem son tarihi: 28 Aralık 2026', 'Miktar: 5 adet', 'Miktar: 3 adet']);
+
+ const timed = element();
+ renderLots({createElement: element}, [
+  {lot: 1, deadline: '2026-12-29T11:00:00+01:00', quantity: '12 adet'},
+  {lot: 2, deadline: '2026-12-29T12:00:00+01:00', quantity: '5 adet'},
+  {lot: 3, deadline: '2026-12-29', quantity: '3 adet'},
+ ], {deadline: '2026-12-29T10:00:00Z'}, {}, timed);
+ assert.deepEqual(timed.children[0].children.map(row => row.children[1].textContent), [
+  'Miktar: 12 adet',
+  'Miktar: 5 adet · Kalem son tarihi: 2026-12-29T12:00:00+01:00',
+  'Miktar: 3 adet · Kalem son tarihi: 29 Aralık 2026',
+ ]);
 });
 
 test('delivery location requires an explicit source summary or city', () => {
