@@ -129,3 +129,15 @@ test('delivery location requires an explicit source summary or city', () => {
  assert.deepEqual(read({delivery_summary:' ', delivery_city:'Ostrov'}), [['Teslim yeri', 'Ostrov', false]]);
  assert.deepEqual(read({delivery_summary:'Depo A', delivery_city:'Ostrov'}), [['Teslim yeri', 'Depo A', false]]);
 });
+
+test('verified empty account and empty filter results offer different next steps', () => {
+ const emptyState=section('    if(!filtered.length){var empty=', '\n    filtered.slice');
+ const render=new Function('document','results','rows','filtered','e','p',emptyState);
+ const read=rows=>{
+  const results={appendChild(node){this.copy=node.innerHTML}};
+  render({createElement:()=>({})},results,rows,[],{all_sectors:true},{});
+  return results.copy;
+ };
+ assert.match(read([]),/Hesabınız için şu anda gösterilecek fırsat yok/);
+ assert.match(read([{}]),/Bu filtrelerle eşleşen fırsat yok/);
+});
