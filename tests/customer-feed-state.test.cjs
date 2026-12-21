@@ -79,6 +79,9 @@ test('headline separates procurement and research and clears stale counts',()=>{
  assert.equal(total.textContent,'—');
  assert.equal(label.textContent,'Toplam kayıt');
  assert.equal(total.title,undefined);
+ apply({GBCustomerView:true},{getElementById:()=>total},[]);
+ assert.equal(total.textContent,'0');
+ assert.equal(label.textContent,'0 alım kaydı · 0 araştırma kaydı');
 });
 
 test('lot details show only deadlines that differ from the notice', () => {
