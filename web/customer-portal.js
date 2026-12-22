@@ -109,7 +109,7 @@ function sameDeadline(left,right){
   return explicitTime.test(txt(left))&&explicitTime.test(txt(right))&&Date.parse(left)===Date.parse(right);
 }
 function deadline(o){return safe(readableDate(txt(reviewed(o).deadline)||o.deadline),'Son tarih kaynakta belirtilmemiş')}
-function delivery(o){return safe(reviewed(o).delivery_summary||o.delivery_term,'Teslim / Incoterm bilgisi belirtilmemiş')}
+function delivery(o){return txt(reviewed(o).delivery_summary)||txt(o.delivery_term)}
 function source(o){var raw=safe(o.source_name||o.source_type,'Kaynak belirtilmemiş');return {WORLD_BANK:'Dünya Bankası',TED:'AB İhale Bülteni (TED)',SAM_GOV:'SAM.gov'}[raw]||raw}
 function opportunityType(o){var raw=safe(o.opportunity_type,'Fırsat türü belirtilmemiş');return {'FİZİKSEL_MAL_ADAYI':'Fiziksel ürün alımı','FIZIKSEL_MAL_ADAYI':'Fiziksel ürün alımı'}[raw]||raw}
 function verification(o){return safe(o.verification_category,'Doğrulama kategorisi belirtilmemiş')}
@@ -241,7 +241,7 @@ function mount(rows){
         field(facts,'Alım kapsamı',scope.scope_summary,false);
         field(facts,'Son teklif tarihi',deadline(o),false);
         field(facts,'Toplam ihale tahmini',scope.total_estimate,false);
-        field(facts,'Teslim',delivery(o),false);
+        var deliverySummary=delivery(o);field(facts,'Teslim',deliverySummary||'Teslim / Incoterm bilgisi belirtilmemiş',!deliverySummary);
       }else if(award){
         field(facts,'Sözleşme bedeli',scope.signed_value,false);
       }else{
@@ -249,7 +249,7 @@ function mount(rows){
         field(facts,'Son teklif tarihi',deadline(o),!scope.deadline&&!o.deadline);
         field(facts,'İlanın tahmini bütçesi',scope.total_estimate||(o.lot_selection_required?'Kalem kapsamı inceleme bekliyor':o.estimated_budget&&o.budget_currency?o.estimated_budget+' '+o.budget_currency:'Bütçe kaynakta belirtilmemiş'),!scope.total_estimate&&!o.estimated_budget);
         if(o.lot_selection_required)field(facts,'İhale kalemleri',lotReview(o),true);
-        field(facts,'Teslim / Incoterm',delivery(o),!o.delivery_term);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);
+        var deliveryTerms=delivery(o);field(facts,'Teslim / Incoterm',deliveryTerms||'Teslim / Incoterm bilgisi belirtilmemiş',!deliveryTerms);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);
         field(facts,'Doğrulama',verification(o),!o.verification_category);
         field(facts,'Kaynak incelemesi',sourceReview(o),!o.source_text_status||o.source_text_status==='pending');
         if(Number.isInteger(o.source_line_item_count)&&o.source_line_item_count>0)field(facts,'Kaynak tablosu',o.source_line_item_count+' ürün satırı ayrı okundu; kapsam seçimi gerekiyor',true);

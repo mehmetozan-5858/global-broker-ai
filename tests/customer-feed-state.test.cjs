@@ -149,3 +149,12 @@ test('verified empty account and empty filter results offer different next steps
  assert.match(read([]),/Hesabınız için şu anda gösterilecek fırsat yok/);
  assert.match(read([{}]),/Bu filtrelerle eşleşen fırsat yok/);
 });
+
+test('delivery terms fall back to feed data when the reviewed summary is blank', () => {
+ const read=new Function('o',section('function txt(', '\n')+'\n'+
+  section('function reviewed(', '\nfunction readableDate(')+'\n'+
+  section('function delivery(', '\n')+'\nreturn delivery(o);');
+ assert.equal(read({customer_scope:{delivery_summary:'  '},delivery_term:'DAP'}),'DAP');
+ assert.equal(read({customer_scope:{delivery_summary:'Depoya teslim'}}),'Depoya teslim');
+ assert.equal(read({delivery_term:'  '}),'');
+});
