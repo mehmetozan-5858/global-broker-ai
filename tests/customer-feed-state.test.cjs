@@ -115,6 +115,14 @@ test('lot details show only deadlines that differ from the notice', () => {
  ]);
 });
 
+test('blank reviewed deadline falls back to the notice deadline', () => {
+ const read=new Function('o',
+  section('function txt(', '\n') + '\n' +
+  section('function safe(', '\n') + '\n' +
+  section('function reviewed(', '\nfunction delivery(') + '\nreturn deadline(o);');
+ assert.equal(read({customer_scope:{deadline:'  '}, deadline:'2026-12-29'}),'29 Aralık 2026');
+});
+
 test('delivery location requires an explicit source summary or city', () => {
  const render = new Function('scope', 'o', 'body', 'field',
   section('function txt(', '\n') + '\n' +

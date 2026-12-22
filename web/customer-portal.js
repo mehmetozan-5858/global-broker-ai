@@ -108,7 +108,7 @@ function sameDeadline(left,right){
   var explicitTime=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
   return explicitTime.test(txt(left))&&explicitTime.test(txt(right))&&Date.parse(left)===Date.parse(right);
 }
-function deadline(o){return safe(readableDate(reviewed(o).deadline||o.deadline),'Son tarih kaynakta belirtilmemiş')}
+function deadline(o){return safe(readableDate(txt(reviewed(o).deadline)||o.deadline),'Son tarih kaynakta belirtilmemiş')}
 function delivery(o){return safe(reviewed(o).delivery_summary||o.delivery_term,'Teslim / Incoterm bilgisi belirtilmemiş')}
 function source(o){var raw=safe(o.source_name||o.source_type,'Kaynak belirtilmemiş');return {WORLD_BANK:'Dünya Bankası',TED:'AB İhale Bülteni (TED)',SAM_GOV:'SAM.gov'}[raw]||raw}
 function opportunityType(o){var raw=safe(o.opportunity_type,'Fırsat türü belirtilmemiş');return {'FİZİKSEL_MAL_ADAYI':'Fiziksel ürün alımı','FIZIKSEL_MAL_ADAYI':'Fiziksel ürün alımı'}[raw]||raw}
@@ -155,7 +155,7 @@ function detailsFor(o){
       var row=document.createElement('li'),heading=document.createElement('strong');
       heading.textContent=(item.lot?'Lot '+item.lot+' · ':'')+(txt(item.product)||'Ürün adı resmî özet metninde belirtilmemiş');row.appendChild(heading);
       var facts=document.createElement('small');
-      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,txt(item.deadline)&&!sameDeadline(item.deadline,scope.deadline||o.deadline)&&'Kalem son tarihi: '+readableDate(item.deadline),item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
+      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,txt(item.deadline)&&!sameDeadline(item.deadline,txt(scope.deadline)||o.deadline)&&'Kalem son tarihi: '+readableDate(item.deadline),item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
       if(facts.textContent)row.appendChild(facts);
       if(item.conflict){var warning=document.createElement('p');warning.className='cp-contact-msg';warning.textContent=item.conflict;row.appendChild(warning);}
       if(Array.isArray(item.delivery_lines)&&item.delivery_lines.length){
