@@ -347,7 +347,7 @@ async function loadPortal(){
     if(needsFirstSector(accessState)){firstSector();return}
     var feed=await readJSON('/data/latest-opportunities.json?t='+Date.now(),{cache:'no-store'});
     if(!feed.ok)throw {status:feed.status};
-    if(!feed.data||!Array.isArray(feed.data.opportunities)||feed.data.opportunities.some(function(row){return !row||typeof row!=='object'||Array.isArray(row)}))throw new Error('feed');
+    if(!feed.data||!Array.isArray(feed.data.opportunities)||feed.data.opportunities.some(function(row){return !row||typeof row!=='object'||Array.isArray(row)||!Object.keys(row).length}))throw new Error('feed');
     mount(feed.data.opportunities);setHeadlineStats(true);
   }catch(error){var status=error&&error.status;loadState(status===401?'auth':status===403?'access':status===429?'limited':'unavailable')}
   finally{loading=false}
