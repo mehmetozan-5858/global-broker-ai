@@ -5,6 +5,20 @@ var SB_URL='https://yhzdqrqzjruduohypvqf.supabase.co';
 var SB_KEY='sb_publishable_fFtN0JmDBp8TP01lKJhTFQ_sx6mkt-w';
 var accessState=null;
 var requestState=null;
+var pendingRequests=new Map(),pendingKey='gb:pending-introduction:v1',pendingStorageOK=true;
+try{
+  var savedPending=JSON.parse(sessionStorage.getItem(pendingKey)||'[]');
+  if(!Array.isArray(savedPending)||savedPending.some(function(pair){return !Array.isArray(pair)||typeof pair[0]!=='string'||!pair[0]||pair[0].length>200||!(pair[1]===null||typeof pair[1]==='string')||pair.length>3||pair[2]!=null&&typeof pair[2]!=='string'}))throw new Error('pending');
+  pendingRequests=new Map(savedPending.map(function(pair){return [pair[0],{id:pair[1],at:pair[2]||null}]}));
+}catch(ignore){pendingStorageOK=false}
+function persistPending(){
+  if(!pendingStorageOK)return false;
+  try{sessionStorage.setItem(pendingKey,JSON.stringify(Array.from(pendingRequests,function(pair){return [pair[0],pair[1].id,pair[1].at]})));return true}
+  catch(ignore){pendingStorageOK=false;return false}
+}
+function clearPending(id){pendingRequests.delete(id);persistPending()}
+var activeStatuses=['requested','verifying','buyer_consent_pending','approved','introduced'];
+var knownStatuses=activeStatuses.concat(['declined','expired','refunded']);
 var regions=['Avrupa','Orta Doğu','Çin / Doğu Asya','ABD / Kuzey Amerika','Asya-Pasifik','Afrika','Diğer Pazarlar'];
 var currentView='home', searchPanel=null, marketList=null, regionFilter=null, resetFilters=null;
 function regionOf(row){return regions.indexOf(row.market_region)>=0?row.market_region:'Diğer Pazarlar'}
@@ -32,7 +46,7 @@ var loading=false;
 async function readJSON(url,options){var controller=new AbortController(),timer=setTimeout(function(){controller.abort()},15000);try{var response=await fetch(url,Object.assign({},options,{signal:controller.signal}));var data;try{data=await response.json()}catch(error){if(response.ok)throw error}return {ok:response.ok,status:response.status,data:data}}finally{clearTimeout(timer)}}
 async function rpc(name,body){var t=token();if(!t)throw {status:401};var result=await readJSON(SB_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});if(!result.ok)throw {status:result.status};return result.data}
 async function loadAccess(){return rpc('my_broker_access',{})}
-async function loadRequests(){var rows=await rpc('my_introduction_requests',{});if(!Array.isArray(rows)||rows.some(function(r){return !r||typeof r.opportunity_id!=='string'||!r.opportunity_id||typeof r.status!=='string'}))throw new Error('request history');var latest=Object.create(null);rows.forEach(function(r){if(!Object.hasOwn(latest,r.opportunity_id))latest[r.opportunity_id]=r});requestState=latest;return requestState}
+async function loadRequests(){var rows=await rpc('my_introduction_requests',{});if(!Array.isArray(rows)||rows.some(function(r){return !r||typeof r.opportunity_id!=='string'||!r.opportunity_id||knownStatuses.indexOf(r.status)<0}))throw new Error('request history');var latest=Object.create(null);rows.forEach(function(r){if(!Object.hasOwn(latest,r.opportunity_id))latest[r.opportunity_id]=r});requestState=latest;return requestState}
 
 function txt(v){return v==null?'':String(v).trim()}
 function safe(v,fallback){var s=txt(v);return s||fallback}
@@ -54,11 +68,34 @@ function coverageWarnings(o){
 }
 function missingDetails(o){var labels={lot_selection:'Alım kalemi kapsamı',buyer_identity:'Alıcı kurum bilgisi',product:'Ürün ayrıntısı',quantity_or_budget:'Miktar veya bütçe',deadline:'Son tarih',country:'Ülke',official_source:'Resmî kaynak'};return (Array.isArray(o.dossier_missing_fields)?o.dossier_missing_fields:[]).filter(function(k){return Object.prototype.hasOwnProperty.call(labels,k)}).map(function(k){return labels[k]}).join(' · ')}
 function lotReview(o){return Number.isInteger(o.lot_count)&&o.lot_count>0?o.lot_count+' ayrı kalem; miktar ve bütçe için kalem seçimi gerekiyor':'Alım kalemi kapsamı inceleme bekliyor; toplam miktar ve bütçe doğrulanmadı'}
+// Never assume a time zone for an official calendar date. Mixed lots are not a single closing time.
+function pastDeadline(o,now){
+  if(!o||earliestLotDate(o)||o.reviewed_scope_stale)return false;
+  var raw=txt(o.deadline),scope=txt(reviewed(o).deadline);
+  var reviewedTime=/^(\d{1,2}) ([^ ]+) (\d{4}), (\d{2})[.:](\d{2}) \([^()]*UTC([+-])(\d{1,2})(?::(\d{2}))?\)$/.exec(scope);
+  if(reviewedTime){
+    var month=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'].indexOf(reviewedTime[2])+1;
+    var iso=reviewedTime[3]+'-'+String(month).padStart(2,'0')+'-'+reviewedTime[1].padStart(2,'0');
+    if(!month||raw&&raw.slice(0,10)!==iso||+reviewedTime[7]>14||+reviewedTime[4]>23)return false;
+    var localStamp=iso+'T'+reviewedTime[4]+':'+reviewedTime[5]+':00'+reviewedTime[6]+reviewedTime[7].padStart(2,'0')+':'+(reviewedTime[8]||'00');
+    var cutOff=Date.parse(localStamp);
+    return Number.isFinite(cutOff)&&new Date(iso+'T00:00:00Z').toISOString().slice(0,10)===iso&&cutOff<=now;
+  }
+  if(scope&&!raw)return false;
+  if(scope&&!sameDeadline(scope,raw)&&!scope.startsWith(readableDate(raw)+' '))return false;
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)&&!/T00:00:00(?:\.0+)?Z$/.test(raw)){
+    var time=Date.parse(raw);return Number.isFinite(time)&&time<now;
+  }
+  var m=/^(\d{4}-\d{2}-\d{2})(?:[+-]\d{2}:\d{2}|T00:00:00(?:\.0+)?Z)?$/.exec(raw);
+  if(!m)return false;
+  var start=Date.parse(m[1]+'T00:00:00Z');
+  return Number.isFinite(start)&&new Date(start).toISOString().slice(0,10)===m[1]&&now>=start+36*3600000;
+}
 function researchRecord(o){
   return !!(o.notice_context && o.notice_context.research_only===true) || reviewed(o).basis==='reviewed_award';
 }
 function quoteDraft(o){
-  if(researchRecord(o))return '';
+  if(researchRecord(o)||pastDeadline(o,Date.now()))return '';
   var lines=['FİYAT TALEBİ TASLAĞI · Gönderilmedi', 'Ürün: '+product(o),'Ülke: '+country(o),
     'Kaynak: '+source(o),(earliestLotDate(o)?deadlineLabel(o):'İlanın son teklif tarihi')+': '+deadline(o),'Miktar bilgisi: '+quantity(o)];
   var items=scopedItems(o);
@@ -72,7 +109,7 @@ function quoteDraft(o){
     'İç kontrol: Göndermeden önce ilan durumunu, şartnameyi ve teslim koşullarını kontrol edin.']).join(String.fromCharCode(10));
 }
 function attachQuoteDraft(card,o){
-  if(researchRecord(o))return;
+  if(researchRecord(o)||pastDeadline(o,Date.now()))return;
   var panel=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='Tedarikçiden fiyat iste · taslak hazırla';
   panel.style.cssText='margin:12px 0;cursor:pointer';panel.appendChild(summary);
@@ -94,7 +131,7 @@ function attachQuoteDraft(card,o){
   });card.appendChild(panel)
 }
 function recordSummary(list){
-  var research=list.filter(researchRecord).length;
+  var now=Date.now(),research=list.filter(function(o){return researchRecord(o)||pastDeadline(o,now)}).length;
   return (list.length-research)+' alım kaydı · '+research+' araştırma kaydı';
 }
 function reviewed(o){return o.customer_scope||{}}
@@ -103,20 +140,25 @@ function readableDate(value){
   var months=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   return m&&months[Number(m[2])-1]?Number(m[3])+' '+months[Number(m[2])-1]+' '+m[1]:raw;
 }
+function sameDeadline(left,right){
+  if(readableDate(left)===readableDate(right))return true;
+  var explicitTime=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+  return explicitTime.test(txt(left))&&explicitTime.test(txt(right))&&Date.parse(left)===Date.parse(right);
+}
 function earliestLotDate(o){
   var raw=o.ted_earliest_lot_date;
-  return !reviewed(o).deadline&&typeof raw==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw)?raw:'';
+  return !txt(reviewed(o).deadline)&&typeof raw==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw)?raw:'';
 }
 function deadlineLabel(o){return earliestLotDate(o)?'En erken kalem tarihi':'Son teklif tarihi'}
 function deadline(o){
-  var reviewedDate=reviewed(o).deadline;
+  var reviewedDate=txt(reviewed(o).deadline);
   var earliest=earliestLotDate(o);
   if(earliest)return readableDate(earliest)+' · Kaleme göre değişir';
   var date=safe(readableDate(reviewedDate||o.deadline),'Son tarih kaynakta belirtilmemiş');
   var local=(o.world_bank_bid_terms||{}).bid_closing_time_local;
   return !reviewedDate&&o.deadline&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(local||'')?date+' · '+local+' (yerel saat)':date;
 }
-function delivery(o){return safe(reviewed(o).delivery_summary||o.delivery_term,'Teslim / Incoterm bilgisi belirtilmemiş')}
+function delivery(o){return txt(reviewed(o).delivery_summary)||txt(o.delivery_term)}
 function source(o){var raw=safe(o.source_name||o.source_type,'Kaynak belirtilmemiş');return {WORLD_BANK:'Dünya Bankası',TED:'AB İhale Bülteni (TED)',SAM_GOV:'SAM.gov'}[raw]||raw}
 function opportunityType(o){var raw=safe(o.opportunity_type,'Fırsat türü belirtilmemiş');return {'FİZİKSEL_MAL_ADAYI':'Fiziksel ürün alımı','FIZIKSEL_MAL_ADAYI':'Fiziksel ürün alımı'}[raw]||raw}
 function verification(o){return safe(o.verification_category,'Doğrulama kategorisi belirtilmemiş')}
@@ -147,7 +189,8 @@ function detailsFor(o){
   field(body,'Ürün / ne isteniyor?',product(o),!o.product_name);
   if(o.product_detail&&o.product_name&&product(o)!==o.product_name)field(body,'Ürün grubu',o.product_name,false);
   field(body,'Kaynak',source(o),!o.source_name&&!o.source_type);
-  field(body,'Teslim yeri',scope.delivery_summary||(scope.delivery_city?scope.delivery_city+' · '+country(o):country(o)),!scope.delivery_summary&&!scope.delivery_city&&!o.country);
+  var deliveryPlace=txt(scope.delivery_summary)||txt(scope.delivery_city);
+  field(body,'Teslim yeri',deliveryPlace||'Teslim yeri kaynakta belirtilmemiş',!deliveryPlace);
   if(scope.scope_summary)field(body,'Alım kapsamı',scope.scope_summary,false);
   else field(body,'Miktar',quantity(o),!o.approx_quantity);
   if(scope.basis!=='reviewed_award'&&(o.source_name!=='TED'||!researchRecord(o)))field(body,deadlineLabel(o),deadline(o),!scope.deadline&&!o.deadline&&!earliestLotDate(o));
@@ -170,7 +213,7 @@ function detailsFor(o){
       var row=document.createElement('li'),heading=document.createElement('strong');
       heading.textContent=(item.lot?'Lot '+item.lot+' · ':'')+(txt(item.product)||'Ürün adı resmî özet metninde belirtilmemiş');row.appendChild(heading);
       var facts=document.createElement('small');
-      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,item.deadline&&!scope.deadline&&'Tarih: '+item.deadline,item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
+      facts.textContent=[item.quantity&&'Miktar: '+item.quantity,txt(item.deadline)&&!sameDeadline(item.deadline,txt(scope.deadline)||o.deadline)&&'Kalem son tarihi: '+readableDate(item.deadline),item.estimate&&'Kalem tahmini: '+item.estimate,item.delivery_window&&'Teslim: '+item.delivery_window,item.source_page&&'Şartname sayfa '+item.source_page].filter(Boolean).join(' · ');
       if(facts.textContent)row.appendChild(facts);
       if(item.conflict){var warning=document.createElement('p');warning.className='cp-contact-msg';warning.textContent=item.conflict;row.appendChild(warning);}
       if(Array.isArray(item.delivery_lines)&&item.delivery_lines.length){
@@ -193,25 +236,44 @@ function detailsFor(o){
 
 async function requestIntroduction(o,button,box){
   var t=token();if(!t){box.textContent='Önce hesabınıza giriş yapın.';return}
+  if(button.disabled||pendingRequests.has(o.opportunity_id)||!requestState||researchRecord(o)||pastDeadline(o,Date.now())||entitlement().contact_credits_remaining===0)return;
+  var previous=activeRequest(o);
+  if(previous&&activeStatuses.indexOf(previous.status)>=0)return;
   if(!o.opportunity_id){box.textContent='Bu fırsat için güvenli tanıştırma kimliği henüz hazır değil.';return}
+  pendingRequests.set(o.opportunity_id,{id:previous&&typeof previous.request_id==='string'?previous.request_id:null,at:previous&&typeof previous.requested_at==='string'?previous.requested_at:null});
+  if(!persistPending()){button.disabled=true;box.textContent='İşlem güvenliği için tarayıcı oturum saklamasına izin verin.';return}
   button.disabled=true;button.textContent='Talep gönderiliyor…';box.textContent='';
+  var timer;
+  var uncertain=function(){
+    box.textContent='Talebin sonucu belirsiz. Yeniden göndermeden önce talep geçmişini kontrol edin.';
+    button.textContent='Talep durumunu kontrol et';button.onclick=loadPortal;button.disabled=false;
+  };
   try{
-    var r=await fetch('/api/introduction',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({opportunity_id:o.opportunity_id}),cache:'no-store'});
+    var controller=new AbortController();
+    timer=setTimeout(function(){controller.abort()},15000);
+    var r=await fetch('/api/introduction',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({opportunity_id:o.opportunity_id}),cache:'no-store',signal:controller.signal});
     var data=await r.json().catch(function(){return {}});
     if(!r.ok){
       var messages={INTRODUCTION_CREDIT_REQUIRED:'Tanıştırma Krediniz kalmadı. Paketinizi yükseltebilirsiniz.',OPPORTUNITY_CLOSED:'Bu ihalenin sonucu yayımlandı; kredi düşülmedi.',OPPORTUNITY_NOT_FOUND:'Fırsat doğrulama kuyruğunda. Kredi düşülmedi.',SECTOR_NOT_IN_PLAN:'Bu fırsat mevcut sektör paketinizin dışında.',COUNTRY_NOT_SELECTED:'Bu fırsat seçili ülke kapsamınızın dışında.',AUTHENTICATION_REQUIRED:'Oturumunuzu yenileyin.'};
-      box.textContent=messages[data.status]||'Tanıştırma talebi şu anda oluşturulamadı.';
+      if(!Object.hasOwn(messages,data.status)||r.status>=500||data.status==='AUTHENTICATION_REQUIRED')return uncertain();
+      clearPending(o.opportunity_id);
+      box.textContent=messages[data.status];
+      if(data.status==='OPPORTUNITY_CLOSED'){button.textContent='Alım kapalı';return;}
       button.disabled=false;button.textContent='Tanıştırma talebi gönder (1 kredi)';return;
     }
+    if(token()!==t||data.status!=='INTRODUCTION_REQUESTED'||data.opportunity_id!==o.opportunity_id||typeof data.request_id!=='string'||!data.request_id.trim()||!knownStatuses.includes(data.request_status)||!(data.credits_remaining===null||Number.isSafeInteger(data.credits_remaining)&&data.credits_remaining>=0))return uncertain();
+    if(data.verification?.credit_refunded===true&&activeStatuses.includes(data.request_status))return uncertain();
+    clearPending(o.opportunity_id);
     requestState[o.opportunity_id]={request_id:data.request_id,opportunity_id:o.opportunity_id,status:data.request_status||'requested'};
+    if(data.verification?.credit_refunded===true){box.textContent=statusLabel(data.request_status);button.textContent=statusLabel(data.request_status);button.onclick=loadPortal;button.disabled=false;return}
     if(accessState&&accessState.entitlement)accessState.entitlement.contact_credits_remaining=data.credits_remaining;
     var credit=document.getElementById('cpCredits');if(credit)credit.textContent=data.credits_remaining==null?'Sınırsız':String(data.credits_remaining);
-    box.className='cp-intro-status';box.textContent=data.already_requested?'Mevcut talep: '+statusLabel(data.request_status):'Tanıştırma talebiniz alındı. Alıcı ve erişim yolu doğrulanacak; uygun değilse kredi iade edilecek.';
+    box.className='cp-intro-status';box.textContent=activeStatuses.indexOf(data.request_status)<0?statusLabel(data.request_status):data.already_requested?'Mevcut talep: '+statusLabel(data.request_status):'Tanıştırma talebiniz alındı. Alıcı ve erişim yolu doğrulanacak; uygun değilse kredi iade edilecek.';
     button.textContent=statusLabel(data.request_status||'requested');button.disabled=true;
-  }catch(e){box.textContent='Bağlantı hatası nedeniyle tanıştırma talebi gönderilemedi.';button.disabled=false;button.textContent='Tanıştırma talebi gönder (1 kredi)'}
+  }catch(e){uncertain()}finally{clearTimeout(timer)}
 }
 
-function mount(rows){
+function mount(rows, omittedCount){
   rows=(rows||[]).filter(isGoods).filter(allowedByPlan);
   var cards=document.getElementById('cards');if(!cards)return;
   var old=document.getElementById('customerSearch');if(old)old.remove();
@@ -220,8 +282,16 @@ function mount(rows){
   var panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel';
   panel.innerHTML='<div class="cp-head"><div><small>MÜŞTERİ FIRSAT PORTALI · '+String(e.plan_id||'free').toUpperCase()+'</small><h2>Sektörünüze uygun doğrulanabilir ticaret fırsatları</h2><p>'+(selectedNames?'Aktif sektörler: '+selectedNames+'. ':'Henüz sektör seçmediniz. Hesabım ekranından sektör kümenizi seçin. ')+'Bu ekranda yalnız müşteri için güvenli alanlar gösterilir. Alıcı kimliği ve iletişim bilgileri Tanıştırma Kredisi sonrasında kontrollü doğrulama süreciyle paylaşılır.</p></div><div class="cp-count" id="cpCount">0 fırsat</div></div><div class="cp-access"><span>Kalan Tanıştırma Kredisi: <b id="cpCredits">'+String(e.contact_credits_remaining==null?'Sınırsız':e.contact_credits_remaining)+'</b></span><a href="/account">Sektör / paket ayarları →</a></div><div class="cp-help"><b>Nasıl kullanılır?</b> Ürün ve ülke filtrelerini daraltın, karttaki kaynak kapsamını kontrol edin ve uygun fırsatta “Tanıştırma talebi gönder” düğmesini kullanın. Eksik alanlar tahmin edilmez; “belirtilmemiş” olarak gösterilir.</div><div class="cp-filters"><label>Ürün ara<input id="cpQuery" type="search" placeholder="Örn. pompa, mobilya, laboratuvar..." autocomplete="off"></label><label>Ülke<select id="cpCountry"><option value="">Tüm seçili ülkeler</option></select></label><label>Kaynak kapsamı<select id="cpQuality"><option value="0">Tümü</option><option value="2">En az 2 alan</option><option value="4">En az 4 alan</option><option value="6">6 alan</option></select></label></div><div id="cpResults" class="cp-results"></div>';
   marketList=document.createElement('div');marketList.className='cp-access';marketList.style.flexWrap='wrap';marketList.hidden=currentView!=='markets';
-  var resultsNode=panel.querySelector('#cpResults');resultsNode.before(marketList);
-  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total){total.textContent=String(rows.length);var label=total.nextElementSibling;if(label)label.textContent='Toplam kayıt';total.title=recordSummary(rows)}}
+  var resultsNode=panel.querySelector('#cpResults');
+  if(omittedCount>0){
+    var notice=document.createElement('p');
+    notice.className='cp-help';
+    notice.setAttribute('role','status');
+    notice.textContent='Kimlik çakışması nedeniyle '+omittedCount+' kayıt gösterilemiyor.';
+    resultsNode.before(notice);
+  }
+  resultsNode.before(marketList);
+  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total){total.textContent=omittedCount>0&&!rows.length?'—':String(rows.length);var label=total.nextElementSibling;if(label)label.textContent=omittedCount>0?'Kısmi liste · '+recordSummary(rows):recordSummary(rows);total.title=omittedCount>0?'Kısmi liste':'Toplam kayıt'}}
   installPanel(panel);
   var countrySel=document.getElementById('cpCountry'),qualitySel=document.getElementById('cpQuality'),query=document.getElementById('cpQuery'),results=document.getElementById('cpResults'),count=document.getElementById('cpCount');
   unique(rows,country).filter(function(v){return v.indexOf('henüz netleşmedi')<0}).forEach(function(v){option(countrySel,v)});
@@ -229,7 +299,7 @@ function mount(rows){
   var marketButtons=[];
   function addMarket(name,key,total){
     var button=document.createElement('button');button.type='button';button.className='cp-unlock';
-    button.textContent=name+' · '+total+' fırsat';
+    button.textContent=name+' · '+total+' kayıt';
     button.onclick=function(){regionFilter=key;countrySel.value='';page=0;render()};
     marketButtons.push([button,key]);marketList.appendChild(button);
   }
@@ -242,8 +312,8 @@ function mount(rows){
 
     var q=query.value.trim().toLocaleLowerCase('tr'),c=countrySel.value,minCoverage=Number(qualitySel.value||0);
     var filtered=rows.filter(function(o){var hay=(product(o)+' '+country(o)+' '+source(o)+' '+((scopedItems(o)).map(function(item){return item.product||''}).join(' '))).toLocaleLowerCase('tr');return (!regionFilter||regionOf(o)===regionFilter)&&(!q||hay.indexOf(q)>=0)&&(!c||country(o)===c)&&coverage(o)>=minCoverage}).sort(function(a,b){var d=coverage(b)-coverage(a);return d||product(a).localeCompare(product(b),'tr')});
-    count.textContent=recordSummary(filtered);results.textContent='';
-    if(!filtered.length){var empty=document.createElement('div');empty.className='cp-empty';if(!e.all_sectors&&!(p.selected_sectors||[]).length)empty.innerHTML='<b>Henüz sektör seçmediniz.</b><br>Hesabım ekranından sektör kümenizi seçtiğinizde uygun fırsatlar burada görünür.';else empty.innerHTML='<b>Bu filtrelerle eşleşen fırsat yok.</b><br>Ürün aramasını temizleyin, ülke filtresini genişletin veya daha sonra yeniden kontrol edin.';results.appendChild(empty);return}
+    count.textContent=(omittedCount>0?'Kısmi liste · ':'')+recordSummary(filtered);results.textContent='';
+    if(!filtered.length){var empty=document.createElement('div');empty.className='cp-empty';if(!e.all_sectors&&!(p.selected_sectors||[]).length)empty.innerHTML='<b>Henüz sektör seçmediniz.</b><br>Hesabım ekranından sektör kümenizi seçtiğinizde uygun fırsatlar burada görünür.';else if(!rows.length&&omittedCount>0)empty.textContent='Fırsat listesi eksik yüklendi.';else if(!rows.length)empty.innerHTML='<b>Hesabınız için şu anda gösterilecek fırsat yok.</b><br>Güncel ilanları daha sonra tekrar kontrol edin.';else empty.innerHTML='<b>Bu filtrelerle eşleşen fırsat yok.</b><br>Ürün aramasını temizleyin, ülke filtresini genişletin veya daha sonra yeniden kontrol edin.';results.appendChild(empty);return}
     filtered.slice(page*pageSize,(page+1)*pageSize).forEach(function(o){
       var card=document.createElement('article');card.className='cp-card';
       var top=document.createElement('div');top.className='cp-card-top';var title=document.createElement('h3');title.textContent=product(o);top.appendChild(title);var badge=document.createElement('span');badge.className='cp-badge';badge.textContent=(policy&&policy.sectorClusters&&policy.sectorClusters[sectorOf(o)]?policy.sectorClusters[sectorOf(o)].name:'Fiziksel ürün');top.appendChild(badge);card.appendChild(top);
@@ -256,7 +326,7 @@ function mount(rows){
         field(facts,'Alım kapsamı',scope.scope_summary,false);
         field(facts,'Son teklif tarihi',deadline(o),false);
         field(facts,'Toplam ihale tahmini',scope.total_estimate,false);
-        field(facts,'Teslim',delivery(o),false);
+        var summary=delivery(o);field(facts,'Teslim',summary||'Teslim / Incoterm bilgisi belirtilmemiş',!summary);
       }else if(award){
         field(facts,'Sözleşme bedeli',scope.signed_value,false);
       }else{
@@ -264,20 +334,23 @@ function mount(rows){
         if(!researchRecord(o)||o.source_name!=='TED')field(facts,deadlineLabel(o),deadline(o),!scope.deadline&&!o.deadline&&!earliestLotDate(o));
         field(facts,'İlanın tahmini bütçesi',scope.total_estimate||(o.lot_selection_required?'Kalem kapsamı inceleme bekliyor':o.estimated_budget&&o.budget_currency?o.estimated_budget+' '+o.budget_currency:'Bütçe kaynakta belirtilmemiş'),!scope.total_estimate&&!o.estimated_budget);
         if(o.lot_selection_required)field(facts,'İhale kalemleri',lotReview(o),true);
-        field(facts,'Teslim / Incoterm',delivery(o),!o.delivery_term);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);
+        var terms=delivery(o);field(facts,'Teslim / Incoterm',terms||'Teslim / Incoterm bilgisi belirtilmemiş',!terms);field(facts,'Fırsat türü',opportunityType(o),!o.opportunity_type);
         field(facts,'Doğrulama',verification(o),!o.verification_category);
         field(facts,'Kaynak incelemesi',sourceReview(o),!o.source_text_status||o.source_text_status==='pending');
         if(Number.isInteger(o.source_line_item_count)&&o.source_line_item_count>0)field(facts,'Kaynak tablosu',o.source_line_item_count+' ürün satırı ayrı okundu; kapsam seçimi gerekiyor',true);
         if(missingDetails(o))field(facts,'Tamamlanacak bilgiler',missingDetails(o),true);
-        coverageWarnings(o).forEach(function(message){field(facts,'Belge kapsamı / Document coverage',message,true)});
         if(o.source_data_state==='previously_verified_document')field(facts,'Bilginin tarihi','Önceki doğrulanmış belge • '+String(o.source_verified_at||'').slice(0,10),true);
       }
+      coverageWarnings(o).forEach(function(message){field(facts,'Belge kapsamı / Document coverage',message,true)});
       card.appendChild(facts);card.appendChild(detailsFor(o));
       if(!annex&&!table&&!award){var reviewNote=document.createElement('p');reviewNote.className='cp-contact-msg';reviewNote.textContent='Kaynak metninin okunması; tam şartname, alıcı veya teklif uygunluğu onayı değildir.';card.appendChild(reviewNote);}
       if(o.supplier_match_status==='capability_only_exact_spec_pending')field(facts,'Tedarik araştırması',String(o.supplier_capability_count)+' üreticinin ürün kabiliyeti kaynakla eşleşti; tam şartname ve teklif onayı bekleniyor',true);
       var foot=document.createElement('div');foot.className='cp-foot';var cov=document.createElement('span');cov.textContent=annex?'Şartname kalemleri okundu':table?'Resmî ilan tablosu okundu':award?'Resmî ihale sonucu':'Kaynak destekli alan: '+coverage(o)+'/'+coverageTotal(o);foot.appendChild(cov);
       var button=document.createElement('button');button.className='cp-unlock';var credits=entitlement().contact_credits_remaining,req=activeRequest(o);var status=document.createElement('div');status.className='cp-contact-msg';
-      if(researchRecord(o)){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=(o.notice_context||{}).label_tr||'Sonuç ilanı — yeni alım çağrısı değil'}else if(req&&['requested','verifying','buyer_consent_pending','approved','introduced'].indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
+      if(pastDeadline(o,Date.now())&&!researchRecord(o)){button.textContent='Süre geçti';button.disabled=true;status.textContent='İlan tarihi geçti. Güncel kaynak doğrulanmadan yeni talep açılamaz.'}
+      else if(researchRecord(o)){button.textContent='Araştırma kaydı';button.disabled=true;status.textContent=(o.notice_context||{}).label_tr||'Sonuç ilanı — yeni alım çağrısı değil'}else if(req&&activeStatuses.indexOf(req.status)>=0){button.textContent=statusLabel(req.status);button.disabled=true;status.textContent=statusLabel(req.status)}
+      else if(!pendingStorageOK){button.textContent='İşlem beklemede';button.disabled=true;status.textContent='Tarayıcı oturum saklaması kullanılamıyor.'}
+      else if(pendingRequests.has(o.opportunity_id)){button.textContent='Talep durumunu kontrol et';button.onclick=loadPortal;status.textContent='Önceki işlem doğrulanmadan tekrar gönderilemez.'}
       else if(requestState===null){button.textContent='Talep durumunu yeniden yükle';button.onclick=loadPortal;status.textContent='Tanıştırma talepleri doğrulanamadı.'}
       else if(credits===0){button.textContent='Paket yükselt';button.onclick=function(){window.top.location.href='/pricing'}}
       else{button.textContent='Tanıştırma talebi gönder (1 kredi)';button.onclick=function(){requestIntroduction(o,button,status)}}
@@ -344,7 +417,7 @@ function firstSector(){
 function loadState(kind){
   var cards=document.getElementById('cards');if(!cards)return;marketList=null;resetFilters=null;
   var old=document.getElementById('customerSearch');if(old)old.remove();
-  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total)total.textContent='—'}
+  if(window.GBCustomerView){var total=document.getElementById('sOpp');if(total){total.textContent='—';var label=total.nextElementSibling;if(label)label.textContent='Toplam kayıt';total.removeAttribute('title')}}
   var messages={loading:['Fırsatlar yükleniyor','Hesap erişiminiz ve güncel ilanlar kontrol ediliyor.'],auth:['Yeniden giriş yapın','Oturumunuz doğrulanamadı. Giriş yaptıktan sonra fırsat ekranına dönebilirsiniz.'],access:['Hesap erişiminizi kontrol edin','Bu hesap için fırsat erişimi doğrulanamadı. Paket ve hesap durumunuzu kontrol edin.'],limited:['İstek sınırına ulaşıldı','Kısa süre sonra yeniden deneyin.'],unavailable:['Fırsatlar yüklenemedi','Bağlantı veya hizmet geçici olarak kullanılamıyor. Bu durum fırsat bulunmadığı anlamına gelmez.']};
   var copy=messages[kind]||messages.unavailable,panel=document.createElement('section');panel.id='customerSearch';panel.className='cp-panel';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');
   var heading=document.createElement('h2');heading.textContent=copy[0];panel.appendChild(heading);var message=document.createElement('p');message.textContent=copy[1];panel.appendChild(message);
@@ -352,6 +425,15 @@ function loadState(kind){
   if(kind!=='loading'){var retry=document.createElement('button');retry.type='button';retry.className='cp-unlock';retry.textContent='Yeniden dene';retry.onclick=loadPortal;panel.appendChild(retry)}
   installPanel(panel);
 }
+function withoutAmbiguousOpportunityIds(rows){
+  var counts=new Map();
+  rows.forEach(function(row){
+    var id=row.opportunity_id.trim();
+    counts.set(id,(counts.get(id)||0)+1);
+  });
+  return rows.filter(function(row){return counts.get(row.opportunity_id.trim())===1});
+}
+
 async function loadPortal(){
   if(loading)return;loading=true;requestState=null;setHeadlineStats(false);loadState('loading');
   try{
@@ -362,8 +444,15 @@ async function loadPortal(){
     if(needsFirstSector(accessState)){firstSector();return}
     var feed=await readJSON('/data/latest-opportunities.json?t='+Date.now(),{cache:'no-store'});
     if(!feed.ok)throw {status:feed.status};
-    if(!feed.data||!Array.isArray(feed.data.opportunities)||feed.data.opportunities.some(function(row){return !row||typeof row!=='object'||Array.isArray(row)}))throw new Error('feed');
-    mount(feed.data.opportunities);setHeadlineStats(true);
+    if(!feed.data||!Array.isArray(feed.data.opportunities)||feed.data.opportunities.some(function(row){return !row||typeof row!=='object'||Array.isArray(row)||typeof row.opportunity_id!=='string'||!row.opportunity_id.trim()}))throw new Error('feed');
+    if(requestState)pendingRequests.forEach(function(old,id){
+      var current=requestState[id];
+      if(!current||!current.request_id)return;
+      var newer=old.at&&Date.parse(current.requested_at)>Date.parse(old.at);
+      if(activeStatuses.includes(current.status)||current.request_id!==old.id||newer)clearPending(id);
+    });
+    var rows=withoutAmbiguousOpportunityIds(feed.data.opportunities);
+    mount(rows,feed.data.opportunities.length-rows.length);setHeadlineStats(true);
   }catch(error){var status=error&&error.status;loadState(status===401?'auth':status===403?'access':status===429?'limited':'unavailable')}
   finally{loading=false}
 }

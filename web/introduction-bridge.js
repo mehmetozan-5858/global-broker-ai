@@ -15,8 +15,8 @@
   function jsonResponse(status,payload){
     return new Response(JSON.stringify(payload),{status:status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache'}});
   }
-  async function post(url,token,payload){
-    var r=await originalFetch(url,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload||{}),cache:'no-store'});
+  async function post(url,token,payload,signal){
+    var r=await originalFetch(url,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload||{}),cache:'no-store',signal});
     var data=await r.json().catch(function(){return {}});
     return {ok:r.ok,status:r.status,data:data};
   }
@@ -26,6 +26,7 @@
       ['authentication_required','AUTHENTICATION_REQUIRED',401],
       ['active_plan_required','ACTIVE_PLAN_REQUIRED',403],
       ['invalid_opportunity_id','INVALID_OPPORTUNITY_ID',400],
+      ['opportunity_closed','OPPORTUNITY_CLOSED',409],
       ['opportunity_not_found','OPPORTUNITY_NOT_FOUND',404],
       ['sector_not_in_plan','SECTOR_NOT_IN_PLAN',403],
       ['country_not_selected','COUNTRY_NOT_SELECTED',403],
@@ -52,11 +53,11 @@
       try{body=JSON.parse((init&&init.body)||'{}')}catch(e){return jsonResponse(400,{status:'INVALID_JSON'})}
       var opportunityId=String(body.opportunity_id||'').trim();
       if(opportunityId.length<8||opportunityId.length>200)return jsonResponse(400,{status:'INVALID_OPPORTUNITY_ID'});
-      var req=await post(SB_URL+'/rest/v1/rpc/request_introduction',token,{p_opportunity_id:opportunityId});
+      var req=await post(SB_URL+'/rest/v1/rpc/request_introduction',token,{p_opportunity_id:opportunityId},init.signal);
       if(!req.ok||!req.data||req.data.ok!==true){var mapped=errorCode(req.data,req.status);return jsonResponse(mapped.status,{status:mapped.code})}
       var requestStatus=req.data.status||'requested',verification=null;
       if(req.data.request_id){
-        var ver=await post(SB_URL+'/functions/v1/broker-introduction-verify',token,{request_id:req.data.request_id});
+        var ver=await post(SB_URL+'/functions/v1/broker-introduction-verify',token,{request_id:req.data.request_id},init.signal);
         if(ver.ok&&ver.data&&ver.data.status==='OK'){
           requestStatus=ver.data.request_status||requestStatus;
           verification={route_type:ver.data.route_type||null,verification_score:ver.data.verification_score||null,reason:ver.data.reason||null,credit_refunded:!!ver.data.credit_refunded};
