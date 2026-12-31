@@ -346,6 +346,8 @@ def _world_bank_notice(item: dict[str, Any], attempts: list[dict[str, Any]], par
         annotate_line_items(item, text, final_url)
         from src.world_bank_bid_terms import annotate as annotate_bid_terms
         annotate_bid_terms(item, matches[0], text)
+        from src.world_bank_notice_country import annotate as annotate_notice_country
+        annotate_notice_country(item, matches[0], text)
         # A notice may describe several lots. Keep the text available for review
         # while refusing automatic promotion of a single aggregate scope.
         if re.search(r"\blots?\b", text, re.I):
