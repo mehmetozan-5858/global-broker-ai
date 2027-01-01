@@ -43,7 +43,9 @@ def ted_search(query: str, limit: int = 100, *, only_latest: bool = False):
     }).encode()
     req=urllib.request.Request(TED_URL,data=body,headers={"Content-Type":"application/json","Accept":"*/*"})
     try:
-        with urllib.request.urlopen(req,timeout=40) as r:
+        # Exact small rechecks use a shorter socket timeout to bound the
+        # concurrent recheck stage. The scan workflow retains its wall-time cap.
+        with urllib.request.urlopen(req,timeout=12 if only_latest else 40) as r:
             return json.load(r)
     except HTTPError as e:
         raise RuntimeError("TED HTTP %s: %s" % (e.code,e.read().decode("utf-8","replace"))) from e
