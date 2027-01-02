@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from src.data_completion_queue import build
 
@@ -70,6 +71,42 @@ class DataCompletionQueueTests(unittest.TestCase):
         self.assertEqual(result["queue_count"], 1)
         self.assertIn("buyer_identity", result["queue"][0]["missing_core_fields"])
         self.assertEqual(result["queue"][0]["next_agent"], "source_research_agent")
+
+    def test_world_bank_fallback_only_uses_verified_current_notice_total(self):
+        deadline = "2027-01-29T00:00:00Z"
+        fact = {"notice_id":"OP00487922", "notice_version":"1", "deadline":deadline,
+                "estimated_budget":"637331", "budget_currency":"USD"}
+        wb = {"source":"WORLD_BANK", "id":"OP00487922", "notice_type":"Invitation for Bids",
+              "notice_status":"Published", "notice_version_no":"1", "submission_deadline_date":deadline,
+              "title":"Textbooks", "country":"SZ", "source_url":"https://worldbank.org/notice",
+              "world_bank_notice_estimate":fact}
+        day = date(2026,12,20)
+        base = build({"opportunities":[{**wb,"world_bank_notice_estimate":None}]}, today=day)["queue"][0]
+        row = {**wb}
+        actual = build({"opportunities":[row]}, today=day)["queue"][0]
+        self.assertEqual(set(base["missing_core_fields"]) - set(actual["missing_core_fields"]), {"quantity_or_budget"})
+        self.assertTrue(actual["research_only"] and actual["human_approval_required"])
+        self.assertNotIn("quantity", row)
+        self.assertNotIn("bid_price", row)
+        for invalid, now in (
+            ({"notice_version_no":"2"}, day),
+            ({"id":"OP00487927"}, day),
+            ({"notice_status":"Canceled"}, day),
+            ({"notice_type":"Contract Award"}, day),
+            ({"opportunity_status":"closed"}, day),
+            ({"source_lot_selection_required":True}, day),
+            ({"source":"TED"}, day),
+            ({"world_bank_notice_estimate":{**fact,"estimated_budget":"NaN"}}, day),
+            ({"world_bank_notice_estimate":{**fact,"budget_currency":"XXX"}}, day),
+            ({"submission_deadline_date":"2027-02-30T00:00:00Z",
+              "world_bank_notice_estimate":{**fact,"deadline":"2027-02-30T00:00:00Z"}}, day),
+            ({"world_bank_notice_estimate":None,"public_source_terms":fact}, day),
+            ({},date(2027,1,30)),
+            ({"id":"OP00452338", "world_bank_notice_estimate":{**fact,"notice_id":"OP00452338"}}, day),
+        ):
+            with self.subTest(invalid=invalid, now=now):
+                verdict = build({"opportunities":[{**wb,**invalid}]}, today=now)["queue"][0]
+                self.assertIn("quantity_or_budget", verdict["missing_core_fields"])
 
     def test_near_complete_official_source_gets_priority(self):
         payload = {

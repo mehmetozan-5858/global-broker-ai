@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import urlsplit
 
+from .customer_procurement_scope import customer_scope
+from .world_bank_public_facts import customer_estimate
 from .opportunity_identity import stable_opportunity_id
 
 
@@ -166,7 +169,27 @@ def _country(row: dict[str, Any]) -> Any:
     )
 
 
-def _missing(row: dict[str, Any]) -> list[str]:
+def _has_world_bank_estimate(row: dict[str, Any], today: date) -> bool:
+    if row.get("source") != "WORLD_BANK":
+        return False
+    if any(row.get(key) is True for key in ("source_lot_selection_required", "ted_lot_selection_required", "lot_selection_required")):
+        return False
+    if any(_text(row.get(key)).lower() in {"expired", "closed", "canceled", "cancelled", "awarded", "archived", "result"}
+           for key in ("status", "opportunity_status", "freshness_status")):
+        return False
+    if not customer_estimate(row):
+        return False
+    try:
+        # This source uses UTC midnight to represent a calendar date, not a cutoff time.
+        deadline = datetime.fromisoformat(row["submission_deadline_date"]).date()
+    except (KeyError, ValueError):
+        return False
+    if deadline < today:
+        return False
+    return (customer_scope(row, stable_opportunity_id(row), None) or {}).get("basis") != "reviewed_award"
+
+
+def _missing(row: dict[str, Any], today: date) -> list[str]:
     missing: list[str] = []
     if row.get("ted_lot_selection_required") is True or row.get("source_lot_selection_required") is True:
         missing.append("lot_selection")
@@ -175,7 +198,7 @@ def _missing(row: dict[str, Any]) -> list[str]:
     if not _known(_product(row)):
         missing.append("product")
     quantity = _quantity_or_budget(row)
-    if not _known(quantity) or (isinstance(quantity, (int, float)) and quantity <= 0) or _text(quantity) in {"0", "0.0"}:
+    if (not _known(quantity) or (isinstance(quantity, (int, float)) and quantity <= 0) or _text(quantity) in {"0", "0.0"}) and not _has_world_bank_estimate(row, today):
         missing.append("quantity_or_budget")
     if not _known(_deadline(row)):
         missing.append("deadline")
@@ -215,14 +238,15 @@ def _priority(row: dict[str, Any], missing: list[str]) -> int:
     return max(0, score)
 
 
-def build(payload: dict[str, Any]) -> dict[str, Any]:
+def build(payload: dict[str, Any], *, today: date | None = None) -> dict[str, Any]:
+    today = today or datetime.now(timezone.utc).date()
     rows = [row for row in (payload.get("opportunities") or []) if isinstance(row, dict)]
     counts: Counter[str] = Counter()
     queue: list[dict[str, Any]] = []
     complete = 0
 
     for row in rows:
-        missing = _missing(row)
+        missing = _missing(row, today)
         row["data_completion"] = {"core_complete": not missing, "missing_fields": missing, "source_backed_only": True}
         counts.update(missing)
         if not missing:

@@ -201,9 +201,37 @@ def matches_malawi_transformer_notice(row, opportunity_id):
     )
 
 
+_ESWATINI_REFERENCE = {
+    "OP00487922": ("SZ-MOET-576885-GO-RFB", "mathematics"),
+    "OP00487927": ("SZ-MOET-576891-GO-RFB", "siswati"),
+}
+
+
+def _matches_eswatini_print_notice(row, opportunity_id):
+    reference, term = _ESWATINI_REFERENCE[opportunity_id]
+    # The public masked projection omits reference/version fields.
+    return (
+        row.get("project_id") == "P173151"
+        and row.get("notice_status") == "Published"
+        and row.get("notice_type") == "Invitation for Bids"
+        and row.get("noticedate") == "16-Dec-2026"
+        and row.get("submission_deadline_date") == "2027-01-29T00:00:00Z"
+        and str(row.get("notice_version_no") or "1") == "1"
+        and (row.get("bid_reference_no") or reference) == reference
+        and re.search(rf"\b{term}\b", str(row.get("title_original", "")).casefold()) is not None
+        and not row.get("reviewed_scope_stale")
+        and all(
+            not row.get(k) or str(row[k]).strip().upper() in {"SZ", "SWZ", "ESWATINI"}
+            for k in ("buyer-country", "country_code", "country_name", "project_ctry_name", "country")
+        )
+    )
+
+
 def customer_scope(row, opportunity_id, context):
     source = row.get("source") or row.get("source_name")
     if source == "WORLD_BANK":
+        if opportunity_id in _ESWATINI_REFERENCE and not _matches_eswatini_print_notice(row, opportunity_id):
+            return None
         if malawi_scope_revision_changed(row, opportunity_id):
             return None
         if opportunity_id == "OP00487869" and not matches_malawi_transformer_notice(row, opportunity_id):

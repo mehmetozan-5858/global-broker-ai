@@ -1,4 +1,5 @@
 """Separate TED publication discovery from bounded deadline-based rechecks."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 import json
 from pathlib import Path
@@ -15,8 +16,11 @@ _RECOVERY = {"828133-2026": date(2026, 12, 29), "828220-2026": date(2026, 12, 17
 _SLOVENIA_PROCEDURE = "946b803a-91eb-4bed-8d9b-92a45263fe26"
 _SLOVENIA_PUBLICATIONS = {"831939-2026", "868439-2026"}
 _SLOVENIA_RECHECK_UNTIL = date(2027, 1, 6)
-_MAX_TRACKED = 120
+# Retain the same official request-size limit. 240 active IDs = 8
+# requests, at most 4 concurrently (two waves). Beyond that bound fail closed.
+_MAX_TRACKED = 240
 _BATCH_SIZE = 30
+_MAX_RECHECK_WORKERS = 4
 
 
 def publication_number(row):
@@ -104,23 +108,36 @@ def discover_ted(search, today, previous, *, recovery=None, procedure_pilot=True
             tracked.setdefault(number, cutoff)
     # Never silently prune open items if the configured recheck budget is hit.
     if len(tracked) > _MAX_TRACKED:
-        raise RuntimeError("TED open notice recheck exceeds bounded budget; keep last published snapshot")
-    retained = []
+        raise RuntimeError("TED open notice recheck exceeds bounded budget "
+                           f"({len(tracked)}/{_MAX_TRACKED}); keep last published snapshot")
     keys = sorted(tracked, key=lambda number: (tracked[number], number))
-    for offset in range(0, len(keys), _BATCH_SIZE):
-        batch = keys[offset:offset + _BATCH_SIZE]
+    batches = [keys[i:i + _BATCH_SIZE] for i in range(0, len(keys), _BATCH_SIZE)]
+
+    def recheck(batch):
         clauses = " OR ".join(f'publication-number = "{number}"' for number in batch)
         # ACTIVE and latest are applied by the official search adapter. A missing,
-        # withdrawn, replaced or closed row is not copied out of the old file.
+        # withdrawn, replaced or closed row is never copied from a previous file.
         reply = search(f"({clauses}) AND deadline-receipt-tender-date-lot >= {today:%Y%m%d}", len(batch),
                        only_latest=True)
         current = _response_rows(reply)
         if type(reply.get("totalNoticeCount")) is not int or reply["totalNoticeCount"] != len(current):
             raise RuntimeError("Incomplete TED recheck response; keep last published snapshot")
+        unique = {}
         for row in current:
             number = publication_number(row)
-            if number not in batch:
-                raise RuntimeError("Unexpected publication in TED recheck response")
+            if number not in batch or number in unique:
+                raise RuntimeError("Unexpected or duplicate publication in TED recheck response; keep last published snapshot")
+            unique[number] = row
+        return [unique[number] for number in batch if number in unique]
+
+    # Validate every response before assembling any replacement rows; map keeps the
+    # deadline/identity ordering independent of network completion order.
+    with ThreadPoolExecutor(max_workers=_MAX_RECHECK_WORKERS) as pool:
+        checked = list(pool.map(recheck, batches))
+    retained = []
+    for current in checked:
+        for row in current:
+            number = publication_number(row)
             cutoff = _open_until(row)
             if cutoff is not None and cutoff >= today and number not in found:
                 retained.append(row)
